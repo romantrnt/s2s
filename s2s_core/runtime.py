@@ -229,6 +229,7 @@ class Runtime:
                             if total > 90:
                                 raise ValueError("turn exceeds 90 seconds")
                             await pcmq.put(audio)
+                            emit("pcm_queued", len(audio.samples))
                     finally:
                         if hasattr(iterator, "close"):
                             if asyncio.current_task().cancelling():
@@ -257,6 +258,7 @@ class Runtime:
                         if total > 90:
                             raise ValueError("turn exceeds 90 seconds")
                         await pcmq.put(audio)
+                        emit("pcm_queued", len(audio.samples))
                 await pcmq.put(None)
 
             async def consume():

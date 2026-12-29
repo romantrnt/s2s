@@ -191,3 +191,37 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await r.render("test")
             await r.render("test", direct=True)
+
+    async def test_backpressure(self):
+        full = asyncio.Event()
+        release = asyncio.Event()
+        produced = []
+
+        class Gate(Memory):
+            async def write(self, block):
+                await release.wait()
+                await super().write(block)
+
+        def many(_):
+            for i in range(12):
+                produced.append(i)
+                yield tone
+
+        events = []
+
+        def report(e):
+            if e.name == "pcm_queued":
+                events.append(e.depth)
+                if len(events) == 2:
+                    full.set()
+
+        with Runtime(Config(queue=1), voice=many, observe=report) as r:
+            sink = Gate()
+            task = asyncio.create_task(r.run("hello", sink))
+            await asyncio.wait_for(full.wait(), 2)
+            # One at the sink, one enqueued and at most one in the producer.
+            self.assertLessEqual(len(produced), 3)
+            release.set()
+            await asyncio.wait_for(task, 2)
+            self.assertEqual(len(sink.blocks), 12)
+            self.assertEqual(events, [1] * 12)

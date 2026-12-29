@@ -1,0 +1,22 @@
+[asr]
+engine = "whisper"
+model = "models/whisper-small"
+language = "es"
+device = "cpu"
+compute = "int8"
+beam = 3
+
+[speech]
+engine = "piper"
+model = "models/es_AR-daniela-high.onnx"
+device = "cpu"
+
+[rvc]
+enabled = true
+python = ".venv-rvc/bin/python"
+model = "models/voice.pth"
+index = "models/voice.index"
+device = "cuda:0"
+pitch = 0
+index_rate = 0.5
+fallback = false

@@ -1,0 +1,7 @@
+[service]
+base = "http://127.0.0.1:8080/v1"
+model = "local"
+chat = true
+prompt = "Answer in one short sentence in the user's language."
+validator = "chunk"
+judge_model = "local"

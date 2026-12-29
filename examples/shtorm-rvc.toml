@@ -1,0 +1,26 @@
+[asr]
+engine = "whisper"
+model = "models/whisper-small"
+language = "ru"
+device = "cpu"
+compute = "int8"
+beam = 3
+
+[speech]
+engine = "shtorm"
+model = "models/Shtorm-VoxCPM2-RU"
+device = "cuda"
+numbers_ru = true
+# accent_dir = "models/ruaccent"
+[ speech.lexicon ]
+"молоко" = "молок+о"
+
+[rvc]
+enabled = true
+python = ".venv-rvc/bin/python"
+model = "models/voice.pth"
+index = "models/voice.index"
+device = "cuda:0"
+pitch = 0
+index_rate = 0.5
+fallback = false

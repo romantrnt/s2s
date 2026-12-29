@@ -1,0 +1,13 @@
+[asr]
+engine = "api"
+model = "whisper-1"
+language = "es"
+
+[service]
+base = "http://127.0.0.1:8080/v1"
+chat = true
+model = "local"
+prompt = "Responde en español en una frase."
+
+[speech]
+voice = "es"

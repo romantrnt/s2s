@@ -1,0 +1,22 @@
+[asr]
+engine = "whisper"
+model = "models/whisper-small"
+language = "auto"
+device = "cpu"
+compute = "int8"
+beam = 3
+
+[speech]
+engine = "vox"
+model = "models/VoxCPM2"
+device = "cuda"
+
+[rvc]
+enabled = false
+python = ".venv-rvc/bin/python"
+model = "models/voice.pth"
+index = "models/voice.index"
+device = "cuda:0"
+pitch = 0
+index_rate = 0.5
+fallback = false

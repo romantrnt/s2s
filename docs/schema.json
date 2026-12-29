@@ -1,0 +1,508 @@
+{
+  "$defs": {
+    "Boundaries": {
+      "additionalProperties": false,
+      "properties": {
+        "first": {
+          "default": 120,
+          "maximum": 2000,
+          "minimum": 16,
+          "title": "First",
+          "type": "integer"
+        },
+        "target": {
+          "default": 240,
+          "maximum": 2000,
+          "minimum": 16,
+          "title": "Target",
+          "type": "integer"
+        },
+        "sentences": {
+          "default": 2,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Sentences",
+          "type": "integer"
+        },
+        "merge_opener": {
+          "default": true,
+          "title": "Merge Opener",
+          "type": "boolean"
+        },
+        "maximum": {
+          "default": 600,
+          "maximum": 2000,
+          "minimum": 32,
+          "title": "Maximum",
+          "type": "integer"
+        }
+      },
+      "title": "Boundaries",
+      "type": "object"
+    },
+    "Capture": {
+      "additionalProperties": false,
+      "properties": {
+        "input_device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Device"
+        },
+        "output_device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Device"
+        },
+        "channel": {
+          "default": 0,
+          "maximum": 31,
+          "minimum": 0,
+          "title": "Channel",
+          "type": "integer"
+        },
+        "input_rate": {
+          "default": 16000,
+          "maximum": 96000,
+          "minimum": 8000,
+          "title": "Input Rate",
+          "type": "integer"
+        },
+        "output_rate": {
+          "default": 24000,
+          "maximum": 96000,
+          "minimum": 8000,
+          "title": "Output Rate",
+          "type": "integer"
+        },
+        "vad": {
+          "default": "energy",
+          "enum": [
+            "energy",
+            "silero"
+          ],
+          "title": "Vad",
+          "type": "string"
+        },
+        "onset": {
+          "default": 0.35,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Onset",
+          "type": "number"
+        },
+        "sustain": {
+          "default": 0.2,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Sustain",
+          "type": "number"
+        },
+        "preroll_ms": {
+          "default": 320,
+          "maximum": 1500,
+          "minimum": 0,
+          "title": "Preroll Ms",
+          "type": "integer"
+        },
+        "confirm_ms": {
+          "default": 192,
+          "maximum": 1500,
+          "minimum": 32,
+          "title": "Confirm Ms",
+          "type": "integer"
+        },
+        "silence_ms": {
+          "default": 480,
+          "maximum": 3000,
+          "minimum": 64,
+          "title": "Silence Ms",
+          "type": "integer"
+        },
+        "limit_ms": {
+          "default": 12000,
+          "maximum": 60000,
+          "minimum": 512,
+          "title": "Limit Ms",
+          "type": "integer"
+        },
+        "barge_in": {
+          "default": true,
+          "title": "Barge In",
+          "type": "boolean"
+        },
+        "backlog": {
+          "default": 32,
+          "maximum": 128,
+          "minimum": 2,
+          "title": "Backlog",
+          "type": "integer"
+        }
+      },
+      "title": "Capture",
+      "type": "object"
+    },
+    "Conversion": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "python": {
+          "default": "models/rvc/bin/python",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Python",
+          "type": "string"
+        },
+        "model": {
+          "default": "models/voice.pth",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "index": {
+          "default": "",
+          "title": "Index",
+          "type": "string"
+        },
+        "device": {
+          "default": "cpu:0",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Device",
+          "type": "string"
+        },
+        "pitch": {
+          "default": 0,
+          "maximum": 24,
+          "minimum": -24,
+          "title": "Pitch",
+          "type": "integer"
+        },
+        "index_rate": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Index Rate",
+          "type": "number"
+        },
+        "fallback": {
+          "default": false,
+          "title": "Fallback",
+          "type": "boolean"
+        }
+      },
+      "title": "Conversion",
+      "type": "object"
+    },
+    "Recognition": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "default": "sphinx",
+          "enum": [
+            "sphinx",
+            "whisper",
+            "api"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "language": {
+          "default": "en",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Language",
+          "type": "string"
+        },
+        "model": {
+          "default": "tiny.en",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "beam": {
+          "default": 1,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Beam",
+          "type": "integer"
+        },
+        "device": {
+          "default": "cpu",
+          "enum": [
+            "cpu",
+            "cuda"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "compute": {
+          "default": "int8",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Compute",
+          "type": "string"
+        }
+      },
+      "title": "Recognition",
+      "type": "object"
+    },
+    "Service": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "default": "http://127.0.0.1:8080/v1",
+          "format": "uri",
+          "maxLength": 2083,
+          "minLength": 1,
+          "title": "Base",
+          "type": "string"
+        },
+        "model": {
+          "default": "local",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt": {
+          "default": "",
+          "maxLength": 4096,
+          "title": "Prompt",
+          "type": "string"
+        },
+        "chat": {
+          "default": false,
+          "title": "Chat",
+          "type": "boolean"
+        },
+        "validator": {
+          "default": "off",
+          "enum": [
+            "off",
+            "chunk",
+            "full"
+          ],
+          "title": "Validator",
+          "type": "string"
+        },
+        "judge_model": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judge Model"
+        },
+        "timeout": {
+          "default": 30,
+          "exclusiveMinimum": 0,
+          "maximum": 300,
+          "title": "Timeout",
+          "type": "number"
+        }
+      },
+      "title": "Service",
+      "type": "object"
+    },
+    "Speech": {
+      "additionalProperties": false,
+      "properties": {
+        "engine": {
+          "default": "espeak",
+          "enum": [
+            "espeak",
+            "piper",
+            "vox",
+            "shtorm"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "model": {
+          "default": "",
+          "title": "Model",
+          "type": "string"
+        },
+        "device": {
+          "default": "cpu",
+          "enum": [
+            "cpu",
+            "cuda"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "voice": {
+          "default": "en-us",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Voice",
+          "type": "string"
+        },
+        "speed": {
+          "default": 145,
+          "maximum": 400,
+          "minimum": 80,
+          "title": "Speed",
+          "type": "integer"
+        },
+        "accent_dir": {
+          "default": "",
+          "title": "Accent Dir",
+          "type": "string"
+        },
+        "numbers_ru": {
+          "default": false,
+          "title": "Numbers Ru",
+          "type": "boolean"
+        },
+        "lexicon": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Lexicon",
+          "type": "object"
+        }
+      },
+      "title": "Speech",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "capture": {
+      "$ref": "#/$defs/Capture",
+      "default": {
+        "input_device": null,
+        "output_device": null,
+        "channel": 0,
+        "input_rate": 16000,
+        "output_rate": 24000,
+        "vad": "energy",
+        "onset": 0.35,
+        "sustain": 0.2,
+        "preroll_ms": 320,
+        "confirm_ms": 192,
+        "silence_ms": 480,
+        "limit_ms": 12000,
+        "barge_in": true,
+        "backlog": 32
+      }
+    },
+    "asr": {
+      "$ref": "#/$defs/Recognition",
+      "default": {
+        "engine": "sphinx",
+        "language": "en",
+        "model": "tiny.en",
+        "beam": 1,
+        "device": "cpu",
+        "compute": "int8"
+      }
+    },
+    "service": {
+      "$ref": "#/$defs/Service",
+      "default": {
+        "base": "http://127.0.0.1:8080/v1",
+        "model": "local",
+        "prompt": "",
+        "chat": false,
+        "validator": "off",
+        "judge_model": null,
+        "timeout": 30.0
+      }
+    },
+    "speech": {
+      "$ref": "#/$defs/Speech",
+      "default": {
+        "engine": "espeak",
+        "model": "",
+        "device": "cpu",
+        "voice": "en-us",
+        "speed": 145,
+        "accent_dir": "",
+        "numbers_ru": false,
+        "lexicon": {}
+      }
+    },
+    "rvc": {
+      "$ref": "#/$defs/Conversion",
+      "default": {
+        "enabled": false,
+        "python": "models/rvc/bin/python",
+        "model": "models/voice.pth",
+        "index": "",
+        "device": "cpu:0",
+        "pitch": 0,
+        "index_rate": 0.5,
+        "fallback": false
+      }
+    },
+    "chunks": {
+      "$ref": "#/$defs/Boundaries",
+      "default": {
+        "first": 120,
+        "target": 240,
+        "sentences": 2,
+        "merge_opener": true,
+        "maximum": 600
+      }
+    },
+    "queue": {
+      "default": 2,
+      "maximum": 8,
+      "minimum": 1,
+      "title": "Queue",
+      "type": "integer"
+    },
+    "deadline": {
+      "default": 120,
+      "maximum": 600,
+      "minimum": 1,
+      "title": "Deadline",
+      "type": "number"
+    },
+    "max_chars": {
+      "default": 4096,
+      "maximum": 16384,
+      "minimum": 32,
+      "title": "Max Chars",
+      "type": "integer"
+    }
+  },
+  "title": "Config",
+  "type": "object"
+}

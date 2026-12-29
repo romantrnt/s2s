@@ -1,0 +1,16 @@
+__pycache__/
+.*cache/
+*.egg-info/
+build/
+dist/
+.venv*/
+.env*
+*.wav
+*.pcm
+*.onnx*
+*.pt
+*.pth
+*.index
+*.safetensors
+models/
+local*.toml

@@ -1,0 +1,133 @@
+import argparse
+import asyncio
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+from . import PCM, Config, Runtime, SentenceChunker
+from .backends import espeak
+
+
+def save(path, audio):
+    with open(path, "xb") as target:
+        target.write(audio.wav())
+
+
+async def execute(args):
+    cmd = args.command
+    if cmd == "schema":
+        print(json.dumps(Config.model_json_schema(), indent=2))
+        return
+    cfg = Config.load(args.config)
+    if cmd == "check":
+        print("configuration valid")
+        return
+    if cmd == "devices":
+        import sounddevice as sd
+
+        print(sd.query_devices())
+        return
+    if cmd == "chunks":
+        splitter = SentenceChunker(cfg.chunks)
+        for word in args.text.split():
+            for block in splitter.feed(word + " "):
+                print(block)
+        for block in splitter.flush():
+            print(block)
+        return
+
+    def report(event):
+        if args.metrics:
+            print(json.dumps(asdict(event)), file=sys.stderr)
+
+    with Runtime(cfg, observe=report) as runtime:
+        if args.warmup:
+            await runtime.warmup()
+        if cmd in ("listen", "mic"):
+            from .live import live
+
+            result = await live(runtime, cmd == "listen")
+            if result is not None:
+                print(result)
+            return
+        if cmd == "demo":
+            if cfg.service.chat or cfg.service.validator != "off" or cfg.asr.engine != "sphinx":
+                raise ValueError("demo requires offline recognition and no remote service")
+            source = espeak("two three", speed=150)
+            text = await runtime.transcribe(source)
+            print("recognized", repr(text))
+            if not text.strip():
+                raise ValueError("empty recognition")
+            result = await runtime.render(text, direct=True)
+        elif cmd in ("asr", "file"):
+            audio = PCM.read(args.wav, cfg.capture.channel)
+            if cmd == "asr":
+                print(await runtime.transcribe(audio))
+                return
+            result = await runtime.render(audio)
+        elif cmd == "interactive":
+            import sounddevice as sd
+
+            from .live import Speaker
+
+            speaker = Speaker(sd, cfg.capture)
+            try:
+                while True:
+                    try:
+                        text = input("> ")
+                    except EOFError:
+                        break
+                    if not text.strip():
+                        break
+                    await runtime.run(text, speaker, direct=True)
+                    speaker.stream.stop()
+            finally:
+                speaker.close()
+            return
+        else:
+            result = await runtime.render(args.text, direct=cmd == "say")
+        save(args.output, result)
+        print(f"{args.output} · {result.rate} Hz · {len(result.samples) / result.rate:.2f} s")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="s2s", description="Compose and inspect speech turns")
+    parser.add_argument("-c", "--config", type=Path)
+    parser.add_argument("--metrics", action="store_true", help="write timing events to stderr")
+    parser.add_argument("--warmup", action="store_true", help="prime local TTS before a turn")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, help_text in {
+        "demo": "synthetic speech round trip",
+        "asr": "transcribe a WAV",
+        "file": "speech to speech from WAV",
+        "listen": "transcribe one microphone turn",
+        "mic": "live conversation, Ctrl-C to stop",
+        "say": "text to WAV, bypass chat",
+        "ask": "text via configured chat to WAV",
+        "interactive": "type lines to speak directly",
+        "devices": "list PortAudio endpoints",
+        "check": "validate configuration",
+        "schema": "emit JSON Schema",
+        "chunks": "inspect segmentation",
+    }.items():
+        sub = commands.add_parser(name, help=help_text)
+        if name in ("asr", "file"):
+            sub.add_argument("wav")
+        if name in ("say", "ask", "chunks"):
+            sub.add_argument("text")
+        if name in ("demo", "file", "say", "ask"):
+            sub.add_argument("-o", "--output", default="reply.wav")
+    try:
+        asyncio.run(execute(parser.parse_args()))
+    except KeyboardInterrupt:
+        raise SystemExit(130) from None
+    except Exception as exc:
+        print(f"s2s failed ({type(exc).__name__})", file=sys.stderr)
+        if isinstance(exc, (ValueError, OSError, ImportError)):
+            print(str(exc).split(" [type=")[0][:300], file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__":
+    main()

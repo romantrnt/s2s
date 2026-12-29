@@ -135,6 +135,8 @@ stage(
         "required",
       ) +
         number("beam", "Beam size", 1, 1, 10) +
+        number("threads", "CPU threads, 0 for automatic", 0, 0, 128) +
+        toggle("filter", "Filter silence inside Whisper") +
         device("whisperGPU"),
     ) +
     group(
@@ -203,6 +205,27 @@ stage(
     number("target", "Later target, characters", 240, 16, 600) +
     toggle("merge", "Merge short openers", true),
   'Targets guide sentence grouping. At 600 characters the splitter looks for a clause or space. <a href="#timing">Latency and limits</a>',
+);
+
+stage(
+  "stress",
+  "Russian word stress",
+  choice("stress", [
+    ["off", "Bypass", "Leave stress to the voice."],
+    ["paired", "RUAccent + Accentik", "Require agreement on the same vowel."],
+    ["ruaccent", "RUAccent v2", "Local small models."],
+    ["accentik", "Accentik v3", "Local FP32 stress head."],
+  ]) +
+    group("ruFields", field("ruDir", "RUAccent directory", "models/ruaccent", "required")) +
+    group("accentikFields",
+      field("graph", "ONNX graph", "models/accentik.onnx", "required") +
+      field("tokenizer", "Tokenizer", "models/accentik/tokenizer.json", "required")) +
+    group("stressFields",
+      number("stressFirst", "First deadline, ms", 50, 1, 2000) +
+      number("stressLater", "Later deadline, ms", 80, 1, 2000) +
+      toggle("isolate", "Isolate models in separate processes") +
+      toggle("strict", "Stop if a worker fails", true)),
+  'Use a voice that understands + before vowels, such as Shtorm. <a href="#stress-guide">Weights and dictionaries</a>',
 );
 
 stage(
@@ -275,7 +298,10 @@ stage(
 stage(
   "output",
   "Output",
-  number("rate", "Output sample rate, Hz", 24000, 8000, 96000) +
+  number("gain", "Output gain, %", 100, 1, 100) +
+    number("release", "Fade out per phrase, ms", 0, 0, 20) +
+    number("reuse", "Keep speech in memory, seconds", 0, 0, 120) +
+    number("rate", "Output sample rate, Hz", 24000, 8000, 96000) +
     group(
       "speakerFields",
       field(
@@ -357,6 +383,7 @@ function update() {
   const mic = input === "mic",
     text = input === "text",
     api = !text && asr === "api";
+  const stress = pick("stress");
   const useService = api || chat || validation !== "off";
   const extra = new Set(),
     config = {};
@@ -365,6 +392,9 @@ function update() {
   if ((selected === "asr" && text) || (selected === "service" && !useService))
     selected = "input";
   for (const [name, enabled] of Object.entries({
+    stressFields: stress !== "off",
+    ruFields: stress === "ruaccent" || stress === "paired",
+    accentikFields: stress === "accentik" || stress === "paired",
     captureFields: mic,
     channelFields: !text,
     whisperFields: !text && asr === "whisper",
@@ -431,6 +461,8 @@ function update() {
         extra.add("whisper");
         config.asr.model = value("whisperPath");
         if (+value("beam") !== 1) config.asr.beam = +value("beam");
+        if (+value("threads")) config.asr.cpu_threads = +value("threads");
+        if (checked("filter")) config.asr.vad_filter = true;
         if (checked("whisperGPU"))
           Object.assign(config.asr, { device: "cuda", compute: "float16" });
       }
@@ -457,6 +489,21 @@ function update() {
   }
   if (!checked("merge")) chunks.merge_opener = false;
   config.chunks = chunks;
+  if (stress !== "off") {
+    extra.add("stress");
+    config.stress = {
+      mode: stress,
+      worker: checked("isolate") ? "process" : "thread",
+      first_ms: +value("stressFirst"),
+      later_ms: +value("stressLater"),
+      fallback: checked("strict") ? "error" : "abstain",
+    };
+    if (stress !== "accentik") config.stress.ru_dir = value("ruDir");
+    if (stress !== "ruaccent") {
+      config.stress.graph = value("graph");
+      config.stress.tokenizer = value("tokenizer");
+    }
+  }
   config.speech = { engine };
   if (engine === "espeak") {
     config.speech.voice = value("accent");
@@ -486,7 +533,13 @@ function update() {
     config.rvc.pitch = +value("pitch");
   }
 
+  const audio = {};
+  if (+value("gain") !== 100) audio.gain = +value("gain") / 100;
+  if (+value("release")) audio.release_ms = +value("release");
+  if (+value("reuse")) audio.tts_cache_seconds = +value("reuse");
+  config.audio = audio;
   const summary = {
+    stress: {off: "Bypass", paired: "Paired", ruaccent: "RUAccent", accentik: "Accentik"}[stress],
     input: { mic: "Microphone", file: "WAV file", text: "Typed text" }[input],
     asr: text
       ? "Skipped for text"
@@ -540,6 +593,7 @@ function update() {
     engine === "espeak"
       ? "Install the espeak executable."
       : "Supply your local voice model.",
+    stress !== "off" ? "Supply local stress models and a compatible Russian voice." : "",
     useService ? "Start the configured API server." : "",
     rvc ? "Prepare the separate RVC environment." : "",
   ]

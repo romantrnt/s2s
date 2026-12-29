@@ -121,6 +121,12 @@ hf download openbmb/VoxCPM2 --local-dir models/VoxCPM2
 hf download ArtShtorm/Shtorm-VoxCPM2-RU --local-dir models/Shtorm-VoxCPM2-RU
 s2s -c examples/vox.toml say "Good morning." -o vox.wav
 s2s -c examples/shtorm.toml say "Молоко." -o ru.wav</code></pre>
+<h3 id="stress-guide">Russian pronunciation</h3>
+<p>Russian word stress based on <a href="https://huggingface.co/TeraSpace/accentik">Accentik by TeraSpace</a>. Select RUAccent v2, Accentik audio-v3 or both. Paired mode waits for agreement on the same vowel. Explicit marks and dictionary readings take priority. Supply your own licensed local models.</p>
+<pre tabindex="0"><code>python -m pip install '.[stress]'
+# After preparing the weights and graph
+s2s -c examples/stress.toml --metrics normalize "Дверной замок и каталог."</code></pre>
+<p><a href="https://github.com/romantrnt/s2s/blob/main/docs/voice.md#russian-stress">Model setup, conversion, confidence thresholds and CPU measurements</a> · <a href="https://github.com/romantrnt/s2s/blob/main/examples/stress.toml">Example dictionary and homographs</a></p>
 <p>The Russian checkpoint includes stress support. Mark the vowel with a preceding <code>+</code> in <code>speech.lexicon</code>. Optional RUAccent 2.0.0 expects the local <a href="https://huggingface.co/ruaccent/accentuator-v2">small tier directory tree</a> at <code>speech.accent_dir</code>. Numbers use num2words for simple values. Check homographs, dates and abbreviations for your domain.</p>
 <h3 id="conversion">RVC v2 · experimental</h3>
 <p>Conversion groups native PCM by text chunk and starts an isolated worker for each group. This adds cold start latency. Use a separate Python 3.10 environment for the older fairseq and NumPy dependencies. The following is an installation starting point for Linux with a compiler and FFmpeg. Check the <a href="https://github.com/daswer123/rvc-python">upstream instructions</a> for your Torch build.</p>
@@ -139,10 +145,11 @@ s2s devices
 s2s -c examples/live.toml listen
 s2s -c examples/live.toml --metrics mic
 s2s interactive</code></pre>
-<p>Use a headset and only capture speech with permission. Select an integer device index or unique name substring. Channel indices start at zero. For virtual loopback route a virtual source to the input and choose a separate output. A physical feedback loop may trigger false interruptions. There is no echo canceller.</p>
+<p>Use a headset and only capture speech with permission. Select an integer device index or unique name substring. Channel indices start at zero. For virtual loopback route a virtual source to the input and choose a separate output. A physical feedback loop may trigger false interruptions. For shared-clock 16 kHz devices, experimental SpeexDSP echo cancellation is available with <code>audio.echo = "speex"</code>. Only synthetic frames have been tested.</p>
 <p>The callback queues 20 ms frames, then a stateful resampler feeds 512-sample windows at 16 kHz. Energy VAD uses separate onset and sustain thresholds. For Silero install <code>.[vad]</code> and set <code>capture.vad = "silero"</code>. Confirmed speech cancels the current turn. Disable <code>barge_in</code> to ignore input during a reply. Overflow discards incomplete speech. Ctrl-C stops the session.</p>
 </section>
 <section id="api"><h2>Python API</h2>
+<p>For incremental recognition, run <code>python -m examples.loopback</code> with eSpeak and the demo extra. Use <code>runtime.replies()</code> for text output and <code>audio_stream()</code> for bounded PCM delivery. <a href="https://github.com/romantrnt/s2s/blob/main/docs/voice.md">Transport example, extensions and capability inventory</a></p>
 <pre tabindex="0"><code>import asyncio
 from s2s_core import Config, Runtime
 

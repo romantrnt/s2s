@@ -80,7 +80,10 @@ def select(devices, selector, direction, channels=1):
 class Endpoint:
     """One capture owner. The detector consumes exactly 32 ms per window."""
 
-    def __init__(self, cfg, detector=None):
+    def __init__(self, cfg, detector=None, *, options=None):
+        from .config import AudioOptions
+
+        self.options = options or AudioOptions()
         self.cfg = cfg
         self.detector = detector
         if detector is None and cfg.vad == "silero":
@@ -97,6 +100,7 @@ class Endpoint:
             self.reset_model()
         self.pending = np.empty(0, np.float32)
         self.pre = np.empty(0, np.float32)
+        self.noise = 0.002
         self.frames = []
         self.voiced = self.quiet = 0
         self.confirmed = False
@@ -107,15 +111,20 @@ class Endpoint:
         count = len(data) // 512
         self.pending = data[count * 512 :].copy()
         for x in data[: count * 512].reshape(count, 512):
-            score = (
-                self.detector(x)
-                if self.detector
-                else min(1.0, 12 * float(np.sqrt(np.mean(x * x))))
-            )
+            rms = float(np.sqrt(np.mean(x * x)))
+            score = self.detector(x) if self.detector else min(1.0, 12 * rms)
             threshold = cfg.sustain if self.frames else cfg.onset
             if playing:
                 threshold = max(threshold, 0.32 if self.frames else 0.55)
             speaking = score >= threshold
+            if not self.frames:
+                if not speaking:
+                    self.noise = 0.96 * self.noise + 0.04 * min(
+                        rms, 2.5 * max(0.001, self.noise)
+                    )
+                speaking = speaking and rms >= max(
+                    self.options.min_rms, self.options.noise_ratio * self.noise
+                )
             if not self.frames and not speaking:
                 if cfg.preroll_ms:
                     self.pre = np.concatenate((self.pre, x))[-cfg.preroll_ms * 16 :]
@@ -128,6 +137,15 @@ class Endpoint:
                 self.confirmed = True
                 yield "onset", None
             cap = len(self.frames) * 32 >= cfg.limit_ms
+            every = self.options.transcript_windows
+            if (
+                every
+                and self.confirmed
+                and not cap
+                and self.quiet == 0
+                and len(self.frames) % every == 0
+            ):
+                yield "partial", PCM(np.concatenate([self.pre, *self.frames]), 16000)
             if cap or self.quiet >= cfg.silence_ms:
                 audio = (
                     PCM(np.concatenate([self.pre, *self.frames]), 16000)

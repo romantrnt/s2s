@@ -10,6 +10,8 @@
 
 [Documentation](https://romantrnt.github.io/s2s/) · [Build a config](https://romantrnt.github.io/s2s/#configure) · [Examples](examples) · [Python API](https://romantrnt.github.io/s2s/#api) · [Benchmarks](https://romantrnt.github.io/s2s/#timing)
 
+Use [streaming PCM, language profiles and paired stress models](docs/voice.md) independently or in one runtime. Russian word stress based on [Accentik by TeraSpace](https://huggingface.co/TeraSpace/accentik).
+
 ## Your first speech turn
 
 Use Linux with Git, Python 3.11–3.13 and the `espeak` command. On Debian or Ubuntu, install `espeak` and `python3-venv` first.

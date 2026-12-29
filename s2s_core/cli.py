@@ -28,6 +28,17 @@ async def execute(args):
 
         print(sd.query_devices())
         return
+    if cmd == "normalize":
+        from .text import Normalizer
+
+        n = Normalizer(cfg.speech, cfg.profile, cfg.stress)
+        try:
+            print(n(args.text, first=True))
+            if args.metrics:
+                print(json.dumps(n.engine.stats), file=sys.stderr)
+        finally:
+            n.close()
+        return
     if cmd == "chunks":
         splitter = SentenceChunker(cfg.chunks)
         for word in args.text.split():
@@ -50,6 +61,10 @@ async def execute(args):
             result = await live(runtime, cmd == "listen")
             if result is not None:
                 print(result)
+            return
+        if cmd == "reply":
+            async for block in runtime.replies(args.text):
+                print(block, flush=True)
             return
         if cmd == "demo":
             if cfg.service.chat or cfg.service.validator != "off" or cfg.asr.engine != "sphinx":
@@ -104,17 +119,19 @@ def main():
         "listen": "transcribe one microphone turn",
         "mic": "live conversation, Ctrl-C to stop",
         "say": "text to WAV, bypass chat",
+        "reply": "print validated text without synthesis",
         "ask": "text via configured chat to WAV",
         "interactive": "type lines to speak directly",
         "devices": "list PortAudio endpoints",
         "check": "validate configuration",
         "schema": "emit JSON Schema",
+        "normalize": "preview text sent to synthesis",
         "chunks": "inspect segmentation",
     }.items():
         sub = commands.add_parser(name, help=help_text)
         if name in ("asr", "file"):
             sub.add_argument("wav")
-        if name in ("say", "ask", "chunks"):
+        if name in ("say", "ask", "chunks", "normalize", "reply"):
             sub.add_argument("text")
         if name in ("demo", "file", "say", "ask"):
             sub.add_argument("-o", "--output", default="reply.wav")

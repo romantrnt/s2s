@@ -48,6 +48,10 @@ class SentenceChunker:
         text = self.pending
         cfg = self.options
         target = cfg.first if self.initial else cfg.target
+        if "<" in text and re.search(r"<(?:[A-Za-z/!?]|$)", text):
+            if len(text) > cfg.maximum:
+                raise ValueError("marked segment exceeds chunk maximum")
+            return len(text) if final else 0
         fences = []
         for mark in STOP.finditer(text):
             end = mark.end()
@@ -116,39 +120,161 @@ class SentenceChunker:
         return self._drain(True)
 
 
-class Normalizer:
-    def __init__(self, cfg):
-        self.cfg = cfg
-        self.accent = None
+# Opaque spans are copied byte-for-byte, including whitespace and digit sequences.
+OPAQUE = re.compile(
+    r"""(<(?:[^>"']|"[^"]*"|'[^']*')*>|&(?:\w+|#\d+);|https?://[^\s<>]+|[\w.+-]+@[\w.-]+\.\w+|(?:\x60[^\x60]*\x60)|\{\{[^{}]*\}\})"""
+)
+WORD = re.compile(r"(?<![\w+])(?:\+?[а-яё]\u0301?)+(?!\w)", re.I)
 
-    def __call__(self, text):
-        cfg = self.cfg
-        text = " ".join(unicodedata.normalize("NFC", text).split())
-        if cfg.numbers_ru:
+
+def _table(mapping):
+    if not mapping:
+        return None
+    if "" in mapping or len(mapping) > 4096:
+        raise ValueError("invalid pronunciation table")
+    return re.compile(
+        r"(?<![\w+])(?:"
+        + "|".join(re.escape(k) for k in sorted(mapping, key=len, reverse=True))
+        + r")(?![\w\u0301])"
+    )
+
+
+class Normalizer:
+    """A reusable language profile, independent of the speech provider."""
+
+    def __init__(
+        self, cfg, profile=None, stress=None, *, providers=None, before=None, after=None
+    ):
+        from .config import Profile, Stress
+        from .stress import StressEngine
+
+        self.cfg = cfg
+        self.profile = profile or Profile()
+        self.before = before
+        self.after = after
+        self.accent = None
+        if cfg.accent_dir and stress and stress.mode != "off":
+            raise ValueError("select one accent configuration")
+        self.engine = StressEngine(stress or Stress(), providers=providers)
+        self.mapping = {**self.profile.pronunciations, **cfg.lexicon}
+        self.exceptions = _table(self.mapping)
+        self.abbreviations = _table(self.profile.abbreviations)
+
+    def close(self):
+        self.engine.close()
+
+    def _segment(self, text, first):
+        from .stress import mark
+
+        text = re.sub(r"\s+", " ", unicodedata.normalize("NFC", text))
+        if self.before:
+            text = self.before(text)
+        if self.abbreviations:
+            text = self.abbreviations.sub(lambda m: self.profile.abbreviations[m[0]], text)
+        if self.cfg.numbers_ru or self.profile.dates_ru:
             from .numbers_ru import expand
 
-            text = expand(text)
-        if cfg.accent_dir:
+            text = expand(text, dates=self.profile.dates_ru, numbers=self.cfg.numbers_ru)
+        if len(text) > 16384:
+            raise ValueError("expanded text exceeds budget")
+        replacements = {}
+        if self.exceptions:
+            for m in self.exceptions.finditer(text):
+                replacements[m.span()] = self.mapping[m[0]]
+        matches = list(WORD.finditer(text))
+        words = [m[0].casefold() for m in matches]
+        for i, m in enumerate(matches):
+            a, b = m.span()
+            if any(x < b and y > a for x, y in replacements):
+                continue
+            if "+" in m[0] or "\u0301" in m[0]:
+                replacements[m.span()] = m[0]
+                continue
+            for rule in self.profile.homographs:
+                if words[i] != rule.word.casefold():
+                    continue
+                if rule.before and (
+                    i == 0
+                    or words[i - 1] != rule.before.casefold()
+                    or not text[matches[i - 1].end() : a].isspace()
+                ):
+                    continue
+                if rule.after and (
+                    i + 1 == len(words)
+                    or words[i + 1] != rule.after.casefold()
+                    or not text[b : matches[i + 1].start()].isspace()
+                ):
+                    continue
+                reading = rule.reading
+                if m[0].isupper():
+                    reading = reading.upper()
+                elif m[0].istitle():
+                    reading = (
+                        reading.title()
+                        if "+" not in reading
+                        else re.sub("[а-яё]", lambda z: z[0].upper(), reading, count=1)
+                    )
+                replacements[m.span()] = reading
+                break
+        if matches and self.engine.lanes:
+            # Model offsets refer to unmarked input. Keep both edges for each
+            # original span so supplied marks never shift a following vote.
+            offsets = [0]
+            cleaned = []
+            for i, ch in enumerate(text):
+                if not (
+                    ch == "\u0301"
+                    or (ch == "+" and text[i + 1 : i + 2].lower() in set("аеёиоуыэюя"))
+                ):
+                    cleaned.append(ch)
+                offsets.append(len(cleaned))
+            raw = self.engine.positions("".join(cleaned), first=first)
+            votes = {
+                m.span(): raw[key]
+                for m in matches
+                if (key := (offsets[m.start()], offsets[m.end()])) in raw
+            }
+            for m in matches:
+                if m.span() not in votes or any(
+                    x < m.end() and y > m.start() for x, y in replacements
+                ):
+                    continue
+                replacements[m.span()] = mark(m[0], votes[m.span()], self.engine.cfg.style)
+        if self.cfg.accent_dir and matches:
+            from .accent_models import RUAccent
+
             if self.accent is None:
-                from pathlib import Path
+                self.accent = RUAccent(self.cfg.accent_dir)
+            for row in self.accent.engine.analyze(text):
+                a, b = row["start"], row["end"]
+                if any(x < b and y > a for x, y in replacements):
+                    continue
+                if text[a:b] == row["word"]:
+                    replacements[a, b] = row["out"]
+        result = []
+        cursor = 0
+        for (a, b), reading in sorted(replacements.items()):
+            if a < cursor:
+                continue
+            result.extend((text[cursor:a], reading))
+            cursor = b
+        result.append(text[cursor:])
+        rendered = "".join(result)
+        return self.after(rendered) if self.after else rendered
 
-                from ruaccent.v2.pipeline import TIERS, Pipeline
-
-                root = Path(cfg.accent_dir)
-                if not (root / TIERS["small"][0]).is_dir():
-                    raise FileNotFoundError("missing RUAccent small tier")
-                self.accent = Pipeline("small", workdir=str(root), threads=1)
-            text = self.accent.process_all(text)
-        for word, pronunciation in cfg.lexicon.items():
-            text = re.sub(
-                r"(?<!\w)" + re.escape(word) + r"(?!\w)",
-                lambda _, pronunciation=pronunciation: pronunciation,
-                text,
-            )
+    def __call__(self, text, *, first=False):
+        if len(text) > 16384:
+            raise ValueError("normalization budget exceeded")
+        parts = OPAQUE.split(text) if self.profile.protect_markup else [text]
+        rendered = "".join(
+            self._segment(p, first) if i % 2 == 0 and p else p for i, p in enumerate(parts)
+        ).strip()
         if (
-            cfg.engine in ("vox", "shtorm")
-            and not STOP.search(text[-1:])
-            and not re.search(r"""[.?!…][»”’"')\]}]+$""", text)
+            self.cfg.engine in ("vox", "shtorm")
+            and rendered
+            and not STOP.search(rendered[-1:])
+            and not re.search(r"""[.?!…][»”’"')\]}]+$""", rendered)
+            and not (len(parts) > 1 and not parts[-1].strip())
         ):
-            text = text.rstrip(",") + "."
-        return text
+            rendered = rendered.rstrip(",") + "."
+        return rendered

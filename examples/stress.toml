@@ -1,0 +1,18 @@
+[stress]
+mode = "paired"
+ru_dir = "models/ruaccent"
+graph = "models/accentik.onnx"
+tokenizer = "models/accentik/tokenizer.json"
+fallback = "error"
+
+[profile]
+dates_ru = true
+abbreviations = { "км" = "километров" }
+pronunciations = { "каталог" = "катал+ог" }
+[[profile.homographs]]
+word = "замок"
+before = "дверной"
+reading = "зам+ок"
+
+[speech]
+numbers_ru = true

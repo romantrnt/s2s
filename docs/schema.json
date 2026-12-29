@@ -1,5 +1,112 @@
 {
   "$defs": {
+    "AudioOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "target_rms_db": {
+          "anyOf": [
+            {
+              "maximum": -6,
+              "minimum": -50,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Rms Db"
+        },
+        "gain": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Gain",
+          "type": "number"
+        },
+        "attack_ms": {
+          "default": 0.5,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Attack Ms",
+          "type": "number"
+        },
+        "release_ms": {
+          "default": 0,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Release Ms",
+          "type": "number"
+        },
+        "silence_ms": {
+          "default": 0,
+          "maximum": 500,
+          "minimum": 0,
+          "title": "Silence Ms",
+          "type": "integer"
+        },
+        "noise_ratio": {
+          "default": 0,
+          "maximum": 10,
+          "minimum": 0,
+          "title": "Noise Ratio",
+          "type": "number"
+        },
+        "min_rms": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Min Rms",
+          "type": "number"
+        },
+        "echo": {
+          "default": "off",
+          "enum": [
+            "off",
+            "speex"
+          ],
+          "title": "Echo",
+          "type": "string"
+        },
+        "echo_delay_ms": {
+          "default": 0,
+          "maximum": 300,
+          "minimum": 0,
+          "title": "Echo Delay Ms",
+          "type": "integer"
+        },
+        "restart_limit": {
+          "default": 0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Restart Limit",
+          "type": "integer"
+        },
+        "transcript_windows": {
+          "default": 0,
+          "maximum": 32,
+          "minimum": 0,
+          "title": "Transcript Windows",
+          "type": "integer"
+        },
+        "tts_cache_seconds": {
+          "default": 0,
+          "maximum": 120,
+          "minimum": 0,
+          "title": "Tts Cache Seconds",
+          "type": "integer"
+        },
+        "tts_cache_items": {
+          "default": 8,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Tts Cache Items",
+          "type": "integer"
+        }
+      },
+      "title": "AudioOptions",
+      "type": "object"
+    },
     "Boundaries": {
       "additionalProperties": false,
       "properties": {
@@ -161,6 +268,39 @@
       "title": "Capture",
       "type": "object"
     },
+    "ContextRule": {
+      "additionalProperties": false,
+      "properties": {
+        "word": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Word",
+          "type": "string"
+        },
+        "reading": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Reading",
+          "type": "string"
+        },
+        "before": {
+          "default": "",
+          "title": "Before",
+          "type": "string"
+        },
+        "after": {
+          "default": "",
+          "title": "After",
+          "type": "string"
+        }
+      },
+      "required": [
+        "word",
+        "reading"
+      ],
+      "title": "ContextRule",
+      "type": "object"
+    },
     "Conversion": {
       "additionalProperties": false,
       "properties": {
@@ -218,6 +358,59 @@
       "title": "Conversion",
       "type": "object"
     },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "abbreviations": {
+          "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "default": {},
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "title": "Abbreviations",
+          "type": "object"
+        },
+        "pronunciations": {
+          "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 1,
+            "type": "string"
+          },
+          "default": {},
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "title": "Pronunciations",
+          "type": "object"
+        },
+        "homographs": {
+          "items": {
+            "$ref": "#/$defs/ContextRule"
+          },
+          "maxItems": 256,
+          "title": "Homographs",
+          "type": "array"
+        },
+        "dates_ru": {
+          "default": false,
+          "title": "Dates Ru",
+          "type": "boolean"
+        },
+        "protect_markup": {
+          "default": true,
+          "title": "Protect Markup",
+          "type": "boolean"
+        }
+      },
+      "title": "Profile",
+      "type": "object"
+    },
     "Recognition": {
       "additionalProperties": false,
       "properties": {
@@ -260,6 +453,30 @@
           ],
           "title": "Device",
           "type": "string"
+        },
+        "cpu_threads": {
+          "default": 0,
+          "maximum": 128,
+          "minimum": 0,
+          "title": "Cpu Threads",
+          "type": "integer"
+        },
+        "device_index": {
+          "default": 0,
+          "maximum": 63,
+          "minimum": 0,
+          "title": "Device Index",
+          "type": "integer"
+        },
+        "vad_filter": {
+          "default": false,
+          "title": "Vad Filter",
+          "type": "boolean"
+        },
+        "previous_text": {
+          "default": false,
+          "title": "Previous Text",
+          "type": "boolean"
         },
         "compute": {
           "default": "int8",
@@ -378,6 +595,54 @@
           "title": "Speed",
           "type": "integer"
         },
+        "piper_length": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 0.5,
+          "title": "Piper Length",
+          "type": "number"
+        },
+        "piper_speaker": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Piper Speaker"
+        },
+        "vox_steps": {
+          "default": 10,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Vox Steps",
+          "type": "integer"
+        },
+        "vox_guidance": {
+          "default": 2,
+          "exclusiveMinimum": 0,
+          "maximum": 8,
+          "title": "Vox Guidance",
+          "type": "number"
+        },
+        "vox_first_ms": {
+          "default": 400,
+          "maximum": 2000,
+          "minimum": 40,
+          "title": "Vox First Ms",
+          "type": "integer"
+        },
+        "vox_next_ms": {
+          "default": 320,
+          "maximum": 2000,
+          "minimum": 40,
+          "title": "Vox Next Ms",
+          "type": "integer"
+        },
         "accent_dir": {
           "default": "",
           "title": "Accent Dir",
@@ -390,14 +655,109 @@
         },
         "lexicon": {
           "additionalProperties": {
+            "maxLength": 256,
+            "minLength": 1,
             "type": "string"
           },
-          "default": {},
+          "maxProperties": 4096,
+          "propertyNames": {
+            "maxLength": 256,
+            "minLength": 1
+          },
           "title": "Lexicon",
           "type": "object"
         }
       },
       "title": "Speech",
+      "type": "object"
+    },
+    "Stress": {
+      "additionalProperties": false,
+      "properties": {
+        "worker": {
+          "default": "thread",
+          "enum": [
+            "thread",
+            "process"
+          ],
+          "title": "Worker",
+          "type": "string"
+        },
+        "mode": {
+          "default": "off",
+          "enum": [
+            "off",
+            "ruaccent",
+            "accentik",
+            "paired"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "ru_dir": {
+          "default": "",
+          "title": "Ru Dir",
+          "type": "string"
+        },
+        "graph": {
+          "default": "",
+          "title": "Graph",
+          "type": "string"
+        },
+        "tokenizer": {
+          "default": "",
+          "title": "Tokenizer",
+          "type": "string"
+        },
+        "first_ms": {
+          "default": 50,
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "First Ms",
+          "type": "integer"
+        },
+        "later_ms": {
+          "default": 80,
+          "maximum": 2000,
+          "minimum": 1,
+          "title": "Later Ms",
+          "type": "integer"
+        },
+        "fallback": {
+          "default": "abstain",
+          "enum": [
+            "abstain",
+            "ruaccent",
+            "error"
+          ],
+          "title": "Fallback",
+          "type": "string"
+        },
+        "cache": {
+          "default": 0,
+          "maximum": 256,
+          "minimum": 0,
+          "title": "Cache",
+          "type": "integer"
+        },
+        "accentik_floor": {
+          "default": 0.95,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Accentik Floor",
+          "type": "number"
+        },
+        "style": {
+          "default": "plus",
+          "enum": [
+            "plus",
+            "acute"
+          ],
+          "title": "Style",
+          "type": "string"
+        }
+      },
+      "title": "Stress",
       "type": "object"
     }
   },
@@ -430,6 +790,10 @@
         "model": "tiny.en",
         "beam": 1,
         "device": "cpu",
+        "cpu_threads": 0,
+        "device_index": 0,
+        "vad_filter": false,
+        "previous_text": false,
         "compute": "int8"
       }
     },
@@ -453,9 +817,59 @@
         "device": "cpu",
         "voice": "en-us",
         "speed": 145,
+        "piper_length": 1.0,
+        "piper_speaker": null,
+        "vox_steps": 10,
+        "vox_guidance": 2.0,
+        "vox_first_ms": 400,
+        "vox_next_ms": 320,
         "accent_dir": "",
         "numbers_ru": false,
         "lexicon": {}
+      }
+    },
+    "stress": {
+      "$ref": "#/$defs/Stress",
+      "default": {
+        "worker": "thread",
+        "mode": "off",
+        "ru_dir": "",
+        "graph": "",
+        "tokenizer": "",
+        "first_ms": 50,
+        "later_ms": 80,
+        "fallback": "abstain",
+        "cache": 0,
+        "accentik_floor": 0.95,
+        "style": "plus"
+      }
+    },
+    "profile": {
+      "$ref": "#/$defs/Profile",
+      "default": {
+        "abbreviations": {},
+        "pronunciations": {},
+        "homographs": [],
+        "dates_ru": false,
+        "protect_markup": true
+      }
+    },
+    "audio": {
+      "$ref": "#/$defs/AudioOptions",
+      "default": {
+        "target_rms_db": null,
+        "gain": 1.0,
+        "attack_ms": 0.5,
+        "release_ms": 0.0,
+        "silence_ms": 0,
+        "noise_ratio": 0.0,
+        "min_rms": 0.0,
+        "echo": "off",
+        "echo_delay_ms": 0,
+        "restart_limit": 0,
+        "transcript_windows": 0,
+        "tts_cache_seconds": 0,
+        "tts_cache_items": 8
       }
     },
     "rvc": {

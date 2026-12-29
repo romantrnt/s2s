@@ -6,13 +6,16 @@ import time
 from collections.abc import AsyncIterable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 from typing import Protocol
 
 import numpy as np
 
-from .audio import PCM
+from .audio import PCM, Endpoint
 from .backends import Recognizer, ServiceClient, Synthesizer, convert
 from .config import Config
+from .output import Edges, VoiceCache
+from .stream import Chat, Transcriber
 from .text import Normalizer, SentenceChunker
 
 
@@ -63,12 +66,14 @@ class Runtime:
         self,
         config=None,
         *,
-        recognizer=None,
-        chat=None,
+        recognizer: Transcriber | None = None,
+        chat: Chat | None = None,
         voice: Voice | None = None,
         validator=None,
         normalize=None,
         converter=convert,
+        postprocess=None,
+        partial_transcript=None,
         observe=None,
     ):
         self.config = c = config or Config()
@@ -77,7 +82,12 @@ class Runtime:
         self.chat = chat or (self.api.complete if c.service.chat else None)
         self.voice = voice or Synthesizer(c.speech)
         self.validator = validator or self.api.approve
-        self.normalize = normalize or Normalizer(c.speech)
+        self.normalize = normalize or Normalizer(c.speech, c.profile, c.stress)
+        self.owns_normalizer = normalize is None
+        self.postprocess = postprocess
+        self.partial_transcript = partial_transcript
+        self.cache = VoiceCache(self.voice, c.audio)
+        self.text_lane = ThreadPoolExecutor(1, thread_name_prefix="s2s-text")
         self.converter = converter
         self.observe = observe or (lambda event: None)
         self.generation = 0
@@ -92,7 +102,10 @@ class Runtime:
 
     def close(self):
         self.cancel()
-        for lane in (self.lane, self.asr_lane):
+        if self.owns_normalizer:
+            self.normalize.close()
+        self.cache.blocks.clear()
+        for lane in (self.lane, self.asr_lane, self.text_lane):
             lane.shutdown(wait=False, cancel_futures=True)
 
     def __enter__(self):
@@ -108,6 +121,24 @@ class Runtime:
             return await asyncio.get_running_loop().run_in_executor(
                 self.asr_lane, self.recognizer, audio
             )
+
+    async def transcribe_stream(self, frames):
+        """Yield revisable prefixes and final local ASR text for 16 kHz mono frames."""
+        if self.config.asr.engine == "api":
+            raise ValueError("streaming requires local ASR")
+        detector = Endpoint(self.config.capture, options=self.config.audio)
+        async for frame in frames:
+            if frame.rate != 16000:
+                raise ValueError("stream frames must be 16 kHz")
+            for kind, audio in detector.feed(frame.samples):
+                if audio is not None:
+                    yield kind, await self.transcribe(audio)
+        if detector.frames or len(detector.pending):
+            for kind, audio in detector.feed(
+                np.zeros(self.config.capture.silence_ms * 16 + 1024, np.float32)
+            ):
+                if audio is not None and kind != "partial":
+                    yield kind, await self.transcribe(audio)
 
     async def _check(self, text):
         verdict = self.validator(text)
@@ -145,13 +176,45 @@ class Runtime:
         for block in chunker.flush():
             yield block
 
-    async def warmup(self, text="Ready"):
+    async def replies(self, source: str | PCM, *, direct=False):
+        """Validated text blocks, before speech-specific normalization."""
+        if isinstance(source, PCM):
+            source = await self.transcribe(source)
+        if not source.strip() or len(source) > self.config.max_chars:
+            raise ValueError("empty or oversized input")
+        stream = self.chat(source) if self.chat and not direct else _literal(source)
+        chunks = self._chunks(stream, lambda _: None)
+        end = asyncio.get_running_loop().time() + self.config.deadline
+        try:
+            while True:
+                async with asyncio.timeout_at(end):
+                    text = await anext(chunks, None)
+                    if text is None:
+                        return
+                    if self.config.service.validator == "chunk":
+                        await self._check(text)
+                yield text
+        finally:
+            await chunks.aclose()
+            if hasattr(stream, "aclose"):
+                await stream.aclose()
+
+    async def warmup(self, text="Ready", *, recognition=False):
         # Direct synthesis only. No microphone, network validator or speaker.
+        loop = asyncio.get_running_loop()
+
         def load():
-            for _ in self.voice(self.normalize(text)):
+            if self.owns_normalizer:
+                self.normalize.engine.warmup()
+            for _ in self.cache.render(self.normalize(text)):
                 pass
 
-        await asyncio.get_running_loop().run_in_executor(self.lane, load)
+        if recognition and self.config.asr.engine == "api":
+            raise ValueError("remote ASR warmup is disabled")
+        work = [loop.run_in_executor(self.lane, load)]
+        if recognition:
+            work.append(self.transcribe(PCM(np.zeros(16000, np.float32), 16000)))
+        await asyncio.gather(*work)
 
     async def render(self, source, **kwargs) -> PCM:
         sink = Memory()
@@ -182,7 +245,10 @@ class Runtime:
                     )
                 )
 
+            boundary = object()
+
             async def produce():
+                first = True
                 text = source
                 if isinstance(text, PCM):
                     text = await self.transcribe(text)
@@ -197,7 +263,17 @@ class Runtime:
                     async for block in self._chunks(stream, emit):
                         if cfg.service.validator == "chunk":
                             await self._check(block)
-                        await textq.put(block)
+                        normalize = (
+                            partial(self.normalize, first=first)
+                            if self.owns_normalizer
+                            else self.normalize
+                        )
+                        prepared = await loop.run_in_executor(self.text_lane, normalize, block)
+                        first = False
+                        if not prepared or len(prepared) > 4096:
+                            raise ValueError("empty or oversized normalized text")
+                        emit("normalized")
+                        await textq.put(prepared)
                         emit("queued")
                 finally:
                     if hasattr(stream, "aclose"):
@@ -206,12 +282,11 @@ class Runtime:
 
             async def synthesize():
                 total = 0
-                while (block := await textq.get()) is not None:
-                    prepared = await loop.run_in_executor(self.lane, self.normalize, block)
-                    if len(prepared) > 4096:
-                        raise ValueError("normalization expansion exceeded")
+                while (prepared := await textq.get()) is not None:
+                    if cfg.audio.tts_cache_seconds and prepared in self.cache.blocks:
+                        emit("tts_cache_hit")
                     iterator = await loop.run_in_executor(
-                        self.lane, lambda prepared=prepared: iter(self.voice(prepared))
+                        self.lane, lambda prepared=prepared: iter(self.cache.render(prepared))
                     )
                     chunks = []
                     duration = 0
@@ -259,22 +334,28 @@ class Runtime:
                             raise ValueError("turn exceeds 90 seconds")
                         await pcmq.put(audio)
                         emit("pcm_queued", len(audio.samples))
+                    if cfg.audio.release_ms or cfg.audio.silence_ms:
+                        await pcmq.put(boundary)
                 await pcmq.put(None)
 
             async def consume():
                 first = True
+                edges = Edges(cfg.audio, rate)
+                frames = 0
                 while (block := await pcmq.get()) is not None:
-                    if first and abs(block.samples[0]) > 0.002:
-                        x = block.samples.copy()
-                        n = min(round(block.rate * 0.0005), len(x) // 2)
-                        x[:n] *= np.linspace(0, 1, n)
-                        block = PCM(x, block.rate)
-                    block = block.at(rate)
-                    if first:
-                        emit("first_pcm")
-                    await sink.write(block)
-                    emit("written", len(block.samples))
-                    first = False
+                    for output in edges.finish() if block is boundary else edges.push(block):
+                        if self.postprocess is not None:
+                            output = await loop.run_in_executor(None, self.postprocess, output)
+                            if not isinstance(output, PCM) or output.rate != rate:
+                                raise ValueError("postprocessor must return output-rate PCM")
+                        frames += len(output.samples)
+                        if frames > 90 * rate:
+                            raise ValueError("output exceeds 90 seconds")
+                        if first:
+                            emit("first_pcm")
+                        await sink.write(output)
+                        emit("written", len(output.samples))
+                        first = False
                 if first:
                     raise ValueError("no speakable output")
 

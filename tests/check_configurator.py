@@ -32,6 +32,18 @@ def main():
                 assert config.asr.engine == state["asr"]
                 assert run.endswith(" mic" if state["input"] == "mic" else " file input.wav")
 
+        for mode in ("ruaccent", "accentik", "paired"):
+            page.click("#step-stress")
+            page.check(f"[name=stress][value={mode}]")
+            page.check("#isolate")
+            cfg = Config.model_validate(tomllib.loads(page.inner_text("#toml")))
+            assert cfg.stress.mode == mode and cfg.stress.worker == "process"
+            assert cfg.stress.fallback == "error"
+            page.click("#step-output")
+            page.fill("#gain", "60")
+            assert (
+                Config.model_validate(tomllib.loads(page.inner_text("#toml"))).audio.gain == 0.6
+            )
         page.click("#resetConfig")
         assert not page.is_checked("#rvc")
         page.click("#neuralPreset")
@@ -43,6 +55,9 @@ def main():
         assert downloaded.speech == preset.speech
         assert downloaded.chunks == preset.chunks
         page.set_viewport_size({"width": 360, "height": 800})
+        page.click("#step-stress")
+        page.check("[name=stress][value=paired]")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.click("#step-input")
         page.check("[name=input][value=text]")
         assert page.is_disabled("#step-asr")

@@ -41,6 +41,10 @@ class Recognition(Settings):
     model: Name = "tiny.en"
     beam: int = Field(1, ge=1, le=10)
     device: Literal["cpu", "cuda"] = "cpu"
+    cpu_threads: int = Field(0, ge=0, le=128)
+    device_index: int = Field(0, ge=0, le=63)
+    vad_filter: bool = False
+    previous_text: bool = False
     compute: Name = "int8"
 
     @model_validator(mode="after")
@@ -73,15 +77,87 @@ class Service(Settings):
         return self
 
 
+class Stress(Settings):
+    worker: Literal["thread", "process"] = "thread"
+    mode: Literal["off", "ruaccent", "accentik", "paired"] = "off"
+    ru_dir: str = ""
+    graph: str = ""
+    tokenizer: str = ""
+    first_ms: int = Field(50, ge=1, le=2000)
+    later_ms: int = Field(80, ge=1, le=2000)
+    fallback: Literal["abstain", "ruaccent", "error"] = "abstain"
+    cache: int = Field(0, ge=0, le=256)
+    accentik_floor: float = Field(0.95, ge=0, le=1)
+    style: Literal["plus", "acute"] = "plus"
+
+    @model_validator(mode="after")
+    def check(self):
+        if self.mode in ("paired", "ruaccent") and not self.ru_dir:
+            raise ValueError("set stress.ru_dir to the RUAccent v2 weights directory")
+        if self.mode in ("paired", "accentik") and not (self.graph and self.tokenizer):
+            raise ValueError("set stress.graph and stress.tokenizer for Accentik")
+        if self.fallback == "ruaccent" and self.mode != "paired":
+            raise ValueError("RUAccent fallback requires paired mode")
+        return self
+
+
+class ContextRule(Settings):
+    word: Name
+    reading: Name
+    before: str = ""
+    after: str = ""
+
+    @model_validator(mode="after")
+    def check(self):
+        if not self.before and not self.after:
+            raise ValueError("a context rule needs a neighboring word")
+        if (
+            self.reading.replace("+", "").replace("\u0301", "").casefold()
+            != self.word.casefold()
+        ):
+            raise ValueError("reading may add stress only")
+        return self
+
+
+class Profile(Settings):
+    abbreviations: dict[Name, Name] = {}
+    pronunciations: dict[Name, Name] = {}
+    homographs: list[ContextRule] = Field(default_factory=list, max_length=256)
+    dates_ru: bool = False
+    protect_markup: bool = True
+
+
+class AudioOptions(Settings):
+    target_rms_db: float | None = Field(None, ge=-50, le=-6)
+    gain: float = Field(1, gt=0, le=1)
+    attack_ms: float = Field(0.5, ge=0, le=20)
+    release_ms: float = Field(0, ge=0, le=20)
+    silence_ms: int = Field(0, ge=0, le=500)
+    noise_ratio: float = Field(0, ge=0, le=10)
+    min_rms: float = Field(0, ge=0, le=1)
+    echo: Literal["off", "speex"] = "off"
+    echo_delay_ms: int = Field(0, ge=0, le=300)
+    restart_limit: int = Field(0, ge=0, le=3)
+    transcript_windows: int = Field(0, ge=0, le=32)
+    tts_cache_seconds: int = Field(0, ge=0, le=120)
+    tts_cache_items: int = Field(8, ge=1, le=64)
+
+
 class Speech(Settings):
     engine: Literal["espeak", "piper", "vox", "shtorm"] = "espeak"
     model: str = ""
     device: Literal["cpu", "cuda"] = "cpu"
     voice: Name = "en-us"
     speed: int = Field(145, ge=80, le=400)
+    piper_length: float = Field(1, ge=0.5, le=2)
+    piper_speaker: int | None = Field(None, ge=0)
+    vox_steps: int = Field(10, ge=1, le=50)
+    vox_guidance: float = Field(2, gt=0, le=8)
+    vox_first_ms: int = Field(400, ge=40, le=2000)
+    vox_next_ms: int = Field(320, ge=40, le=2000)
     accent_dir: str = ""
     numbers_ru: bool = False
-    lexicon: dict[str, str] = {}
+    lexicon: dict[Name, Name] = Field(default_factory=dict, max_length=4096)
 
     @model_validator(mode="after")
     def check(self):
@@ -120,11 +196,26 @@ class Config(Settings):
     asr: Recognition = Recognition()
     service: Service = Service()
     speech: Speech = Speech()
+    stress: Stress = Stress()
+    profile: Profile = Profile()
+    audio: AudioOptions = AudioOptions()
     rvc: Conversion = Conversion()
     chunks: Boundaries = Boundaries()
     queue: int = Field(2, ge=1, le=8)
     deadline: float = Field(120, ge=1, le=600)
     max_chars: int = Field(4096, ge=32, le=16384)
+
+    @model_validator(mode="after")
+    def compatible(self):
+        if self.stress.mode != "off" and self.speech.accent_dir:
+            raise ValueError("use stress or speech.accent_dir, not both")
+        if self.audio.echo == "speex" and (
+            self.capture.input_rate != 16000 or self.capture.output_rate != 16000
+        ):
+            raise ValueError("Speex requires 16000 Hz input and output")
+        if self.audio.transcript_windows and self.asr.engine == "api":
+            raise ValueError("partial transcripts require local recognition")
+        return self
 
     @classmethod
     def load(cls, path=None):

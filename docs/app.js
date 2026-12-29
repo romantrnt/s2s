@@ -103,6 +103,7 @@ stage(
     group(
       "captureFields",
       field("inputDevice", "Input device", "", "placeholder='System default'") +
+        toggle("gap", "Restart onset after 64 ms of quiet") +
         number("silence", "End of turn, ms", 480, 64, 3000) +
         toggle("silero", "Use Silero VAD") +
         toggle("barge", "Interrupt on confirmed speech", true),
@@ -212,7 +213,7 @@ stage(
   "Russian word stress",
   choice("stress", [
     ["off", "Bypass", "Leave stress to the voice."],
-    ["paired", "RUAccent + Accentik", "Require agreement on the same vowel."],
+    ["paired", "RUAccent + Accentik", "Keep conflicting votes unmarked."],
     ["ruaccent", "RUAccent v2", "Local small models."],
     ["accentik", "Accentik v3", "Local FP32 stress head."],
   ]) +
@@ -220,6 +221,11 @@ stage(
     group("accentikFields",
       field("graph", "ONNX graph", "models/accentik.onnx", "required") +
       field("tokenizer", "Tokenizer", "models/accentik/tokenizer.json", "required")) +
+    group("pairFields", choice("strategy", [
+      ["balanced", "Balanced", "Accept supported agreement or a very strong single reading."],
+      ["conservative", "Conservative", "Require two votes and stricter thresholds."],
+      ["coverage", "Coverage", "Accept every agreement, even weak ones."],
+    ])) +
     group("stressFields",
       number("stressFirst", "First deadline, ms", 50, 1, 2000) +
       number("stressLater", "Later deadline, ms", 80, 1, 2000) +
@@ -299,6 +305,7 @@ stage(
   "output",
   "Output",
   number("gain", "Output gain, %", 100, 1, 100) +
+    number("overlap", "Crossfade between phrases, ms", 0, 0, 20) +
     number("release", "Fade out per phrase, ms", 0, 0, 20) +
     number("reuse", "Keep speech in memory, seconds", 0, 0, 120) +
     number("rate", "Output sample rate, Hz", 24000, 8000, 96000) +
@@ -392,6 +399,7 @@ function update() {
   if ((selected === "asr" && text) || (selected === "service" && !useService))
     selected = "input";
   for (const [name, enabled] of Object.entries({
+    pairFields: stress === "paired",
     stressFields: stress !== "off",
     ruFields: stress === "ruaccent" || stress === "paired",
     accentikFields: stress === "accentik" || stress === "paired",
@@ -441,6 +449,7 @@ function update() {
     if (value("inputDevice")) capture.input_device = deviceName("inputDevice");
     if (value("outputDevice"))
       capture.output_device = deviceName("outputDevice");
+    if (checked("gap")) capture.onset_gap_ms = 64;
     if (checked("silero")) extra.add("vad");
     Object.assign(capture, {
       vad: checked("silero") ? "silero" : "energy",
@@ -498,6 +507,7 @@ function update() {
       later_ms: +value("stressLater"),
       fallback: checked("strict") ? "error" : "abstain",
     };
+    if (stress === "paired") config.stress.strategy = pick("strategy");
     if (stress !== "accentik") config.stress.ru_dir = value("ruDir");
     if (stress !== "ruaccent") {
       config.stress.graph = value("graph");
@@ -535,11 +545,13 @@ function update() {
 
   const audio = {};
   if (+value("gain") !== 100) audio.gain = +value("gain") / 100;
-  if (+value("release")) audio.release_ms = +value("release");
+  el("release").disabled = +value("overlap") > 0;
+  if (+value("overlap")) audio.overlap_ms = +value("overlap");
+  else if (+value("release")) audio.release_ms = +value("release");
   if (+value("reuse")) audio.tts_cache_seconds = +value("reuse");
   config.audio = audio;
   const summary = {
-    stress: {off: "Bypass", paired: "Paired", ruaccent: "RUAccent", accentik: "Accentik"}[stress],
+    stress: {off: "Bypass", paired: "Paired · " + pick("strategy"), ruaccent: "RUAccent", accentik: "Accentik"}[stress],
     input: { mic: "Microphone", file: "WAV file", text: "Typed text" }[input],
     asr: text
       ? "Skipped for text"

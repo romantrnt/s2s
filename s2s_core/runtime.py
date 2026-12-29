@@ -334,7 +334,7 @@ class Runtime:
                             raise ValueError("turn exceeds 90 seconds")
                         await pcmq.put(audio)
                         emit("pcm_queued", len(audio.samples))
-                    if cfg.audio.release_ms or cfg.audio.silence_ms:
+                    if cfg.audio.release_ms or cfg.audio.silence_ms or cfg.audio.overlap_ms:
                         await pcmq.put(boundary)
                 await pcmq.put(None)
 
@@ -342,8 +342,14 @@ class Runtime:
                 first = True
                 edges = Edges(cfg.audio, rate)
                 frames = 0
-                while (block := await pcmq.get()) is not None:
-                    for output in edges.finish() if block is boundary else edges.push(block):
+                while True:
+                    block = await pcmq.get()
+                    outputs = (
+                        edges.finish(final=block is None)
+                        if block is None or block is boundary
+                        else edges.push(block)
+                    )
+                    for output in outputs:
                         if self.postprocess is not None:
                             output = await loop.run_in_executor(None, self.postprocess, output)
                             if not isinstance(output, PCM) or output.rate != rate:
@@ -356,6 +362,8 @@ class Runtime:
                         await sink.write(output)
                         emit("written", len(output.samples))
                         first = False
+                    if block is None:
+                        break
                 if first:
                     raise ValueError("no speakable output")
 

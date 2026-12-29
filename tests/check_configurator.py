@@ -35,11 +35,28 @@ def main():
         for mode in ("ruaccent", "accentik", "paired"):
             page.click("#step-stress")
             page.check(f"[name=stress][value={mode}]")
+            if mode == "paired":
+                for strategy in ("conservative", "coverage", "balanced"):
+                    page.check(f"[name=strategy][value={strategy}]")
+                    assert (
+                        Config.model_validate(
+                            tomllib.loads(page.inner_text("#toml"))
+                        ).stress.strategy
+                        == strategy
+                    )
             page.check("#isolate")
             cfg = Config.model_validate(tomllib.loads(page.inner_text("#toml")))
             assert cfg.stress.mode == mode and cfg.stress.worker == "process"
             assert cfg.stress.fallback == "error"
             page.click("#step-output")
+            page.fill("#release", "4")
+            page.fill("#overlap", "5")
+            assert page.is_disabled("#release")
+            assert (
+                Config.model_validate(tomllib.loads(page.inner_text("#toml"))).audio.overlap_ms
+                == 5
+            )
+            page.fill("#overlap", "0")
             page.fill("#gain", "60")
             assert (
                 Config.model_validate(tomllib.loads(page.inner_text("#toml"))).audio.gain == 0.6

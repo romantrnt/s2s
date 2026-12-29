@@ -96,6 +96,8 @@ python examples/neural.py
 
 This checks the audio path. The tiny recognizer made word errors on the synthetic input.
 
+For Russian stress, [compare all five CPU modes](docs/voice.md#measurements) or run `python -m examples.stress_quality examples/stress.toml --test` after setting up the local models. Paired mode defaults to Balanced. Choose Conservative for strict agreement.
+
 ## Measure and extend
 
 Run `python examples/benchmark.py` for one cold and five warm synthetic turns. One Linux CPU run measured **406 ms cold and 166 ms warm median** from available input PCM to first output PCM, excluding hardware, chat and conversion. [Method and caveats](https://romantrnt.github.io/s2s/#timing).

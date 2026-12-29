@@ -133,6 +133,18 @@ class Endpoint:
             self.quiet = 0 if speaking else self.quiet + 32
             if speaking:
                 self.voiced += 32
+            if (
+                not self.confirmed
+                and cfg.onset_gap_ms is not None
+                and self.quiet > cfg.onset_gap_ms
+            ):
+                if cfg.preroll_ms:
+                    self.pre = np.concatenate([self.pre, *self.frames])[
+                        -cfg.preroll_ms * 16 :
+                    ].copy()
+                self.frames = []
+                self.voiced = self.quiet = 0
+                continue
             if not self.confirmed and self.voiced >= cfg.confirm_ms:
                 self.confirmed = True
                 yield "onset", None

@@ -47,12 +47,12 @@ class VoiceCache:
 
 
 class Edges:
-    """Keep a tail only when a release ramp is requested."""
+    """Hold a bounded tail for release or a crossfade at phrase boundaries."""
 
     def __init__(self, settings, rate):
         self.cfg = settings
         self.rate = rate
-        self.keep = round(rate * settings.release_ms / 1000)
+        self.keep = round(rate * max(settings.overlap_ms, settings.release_ms) / 1000)
         self.tail = None
         self.start = True
         self.gap = False
@@ -79,7 +79,19 @@ class Edges:
         if self.start:
             self.start = False
             n = min(len(x) // 2, round(self.rate * self.cfg.attack_ms / 1000))
-            if n and abs(x[0]) > 0.002:
+            if self.cfg.overlap_ms and self.tail is not None:
+                old, self.tail = self.tail, None
+                count = min(len(old), len(x))
+                # Complementary raised cosines sum to one even for correlated signals.
+                w = (0.5 - 0.5 * np.cos(np.arange(1, count + 1) * np.pi / (count + 1))).astype(
+                    np.float32
+                )
+                joined = old[-count:] * (1 - w) + x[:count] * w
+                yield PCM(np.concatenate((old[:-count], joined)), self.rate)
+                x = x[count:]
+                if not len(x):
+                    return
+            elif n and abs(x[0]) > 0.002:
                 x = x.copy()
                 x[:n] *= np.linspace(0, 1, n)
             if self.gap and self.cfg.silence_ms:
@@ -95,7 +107,13 @@ class Edges:
         if len(x):
             yield PCM(x, self.rate)
 
-    def finish(self):
+    def finish(self, *, final=False):
+        if self.cfg.overlap_ms:
+            self.start = True
+            if final and self.tail is not None:
+                tail, self.tail = self.tail, None
+                yield PCM(tail, self.rate)
+            return
         self.start = self.gap = True
         if self.tail is not None:
             x, self.tail = self.tail, None

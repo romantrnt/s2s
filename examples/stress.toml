@@ -1,5 +1,6 @@
 [stress]
 mode = "paired"
+strategy = "balanced"
 ru_dir = "models/ruaccent"
 graph = "models/accentik.onnx"
 tokenizer = "models/accentik/tokenizer.json"

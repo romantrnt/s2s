@@ -65,7 +65,12 @@ def main():
     for mode in ("ruaccent", "accentik", "paired"):
         settings = cfg.model_copy(
             update=dict(
-                mode=mode, cache=0, style="plus", fallback="abstain", worker=args.worker
+                mode=mode,
+                strategy="conservative",
+                cache=0,
+                style="plus",
+                fallback="abstain",
+                worker=args.worker,
             )
         )
         with StressEngine(settings) as engine:

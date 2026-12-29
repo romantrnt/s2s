@@ -49,7 +49,7 @@ def _valid(vote, word):
     )
 
 
-def decide(word, primary, second, mode, accentik_floor=0.95):
+def decide(word, primary, second, mode, accentik_floor=0.95, strategy="conservative"):
     """Return (vowel character offset or None, reason), without blending scores."""
     if mode == "off":
         return None, "off"
@@ -61,6 +61,32 @@ def decide(word, primary, second, mode, accentik_floor=0.95):
             if second.confidence >= accentik_floor
             else (None, "weak")
         )
+    if mode == "paired" and strategy != "conservative":
+        if strategy not in ("balanced", "coverage"):
+            raise ValueError("unknown pair strategy")
+        # Missing means the running model supplied no vote for this span.
+        # A corrupt vote, failed worker or conflict must never trigger rescue.
+        if (primary is not None and not _valid(primary, word)) or (
+            second is not None and not _valid(second, word)
+        ):
+            return None, "invalid"
+        coverage = strategy == "coverage"
+        if primary is None:
+            if second and second.confidence >= (0.95 if coverage else 0.995):
+                return second.offset, "accentik_only"
+            return None, "missing"
+        if second is None:
+            if primary.confidence >= (0.98 if coverage and primary.homograph else 0.995):
+                return primary.offset, "ruaccent_only"
+            return None, "missing"
+        if primary.offset != second.offset:
+            return None, "disagree"
+        if (
+            coverage
+            or second.confidence >= 0.90
+            or (primary.confidence >= 0.90 and second.confidence >= 0.60)
+        ):
+            return primary.offset, "agreement"
     if not _valid(primary, word):
         return None, "missing"
     strong = primary.confidence >= (0.98 if primary.homograph else 0.995)
@@ -204,6 +230,7 @@ class StressEngine:
                     answers.get("accentik", {}).get(span),
                     mode,
                     self.cfg.accentik_floor,
+                    self.cfg.strategy,
                 )
                 self.stats[reason] += 1
                 if index is not None:

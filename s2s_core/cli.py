@@ -20,6 +20,12 @@ async def execute(args):
         print(json.dumps(Config.model_json_schema(), indent=2))
         return
     cfg = Config.load(args.config)
+    if args.stress_strategy:
+        if cfg.stress.mode != "paired":
+            raise ValueError("--stress-strategy requires paired mode")
+        cfg = cfg.model_copy(
+            update={"stress": cfg.stress.model_copy(update={"strategy": args.stress_strategy})}
+        )
     if cmd == "check":
         print("configuration valid")
         return
@@ -111,6 +117,11 @@ def main():
     parser.add_argument("-c", "--config", type=Path)
     parser.add_argument("--metrics", action="store_true", help="write timing events to stderr")
     parser.add_argument("--warmup", action="store_true", help="prime local TTS before a turn")
+    parser.add_argument(
+        "--stress-strategy",
+        choices=["conservative", "balanced", "coverage"],
+        help="override paired word stress for this invocation",
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in {
         "demo": "synthetic speech round trip",

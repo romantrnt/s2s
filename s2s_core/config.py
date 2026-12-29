@@ -22,6 +22,7 @@ class Capture(Settings):
     onset: float = Field(0.35, gt=0, le=1)
     sustain: float = Field(0.2, gt=0, le=1)
     preroll_ms: int = Field(320, ge=0, le=1500)
+    onset_gap_ms: int | None = Field(None, ge=0, le=1000)
     confirm_ms: int = Field(192, ge=32, le=1500)
     silence_ms: int = Field(480, ge=64, le=3000)
     limit_ms: int = Field(12000, ge=512, le=60000)
@@ -78,6 +79,7 @@ class Service(Settings):
 
 
 class Stress(Settings):
+    strategy: Literal["conservative", "balanced", "coverage"] = "balanced"
     worker: Literal["thread", "process"] = "thread"
     mode: Literal["off", "ruaccent", "accentik", "paired"] = "off"
     ru_dir: str = ""
@@ -128,6 +130,14 @@ class Profile(Settings):
 
 
 class AudioOptions(Settings):
+    overlap_ms: int = Field(0, ge=0, le=20)
+
+    @model_validator(mode="after")
+    def compatible_edges(self):
+        if self.overlap_ms and (self.release_ms or self.silence_ms):
+            raise ValueError("choose overlap or release/silence")
+        return self
+
     target_rms_db: float | None = Field(None, ge=-50, le=-6)
     gain: float = Field(1, gt=0, le=1)
     attack_ms: float = Field(0.5, ge=0, le=20)

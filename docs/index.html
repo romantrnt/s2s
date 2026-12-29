@@ -122,10 +122,10 @@ hf download ArtShtorm/Shtorm-VoxCPM2-RU --local-dir models/Shtorm-VoxCPM2-RU
 s2s -c examples/vox.toml say "Good morning." -o vox.wav
 s2s -c examples/shtorm.toml say "Молоко." -o ru.wav</code></pre>
 <h3 id="stress-guide">Russian pronunciation</h3>
-<p>Russian word stress based on <a href="https://huggingface.co/TeraSpace/accentik">Accentik by TeraSpace</a>. Select RUAccent v2, Accentik audio-v3 or both. Paired mode waits for agreement on the same vowel. Explicit marks and dictionary readings take priority. Supply your own licensed local models.</p>
+<p>Russian word stress based on <a href="https://huggingface.co/TeraSpace/accentik">Accentik by TeraSpace</a>. Select RUAccent v2, Accentik audio-v3 or both. Paired mode leaves disagreements unmarked. Balanced mode also accepts a very confident single vote when the other model has no reading. For strict agreement choose Conservative. Explicit marks and dictionary readings take priority. Supply your own licensed local models.</p>
 <pre tabindex="0"><code>python -m pip install '.[stress]'
 # After preparing the weights and graph
-s2s -c examples/stress.toml --metrics normalize "Дверной замок и каталог."</code></pre>
+s2s -c examples/stress.toml --stress-strategy balanced --metrics normalize "Дверной замок и каталог."</code></pre>
 <p><a href="https://github.com/romantrnt/s2s/blob/main/docs/voice.md#russian-stress">Model setup, conversion, confidence thresholds and CPU measurements</a> · <a href="https://github.com/romantrnt/s2s/blob/main/examples/stress.toml">Example dictionary and homographs</a></p>
 <p>The Russian checkpoint includes stress support. Mark the vowel with a preceding <code>+</code> in <code>speech.lexicon</code>. Optional RUAccent 2.0.0 expects the local <a href="https://huggingface.co/ruaccent/accentuator-v2">small tier directory tree</a> at <code>speech.accent_dir</code>. Numbers use num2words for simple values. Check homographs, dates and abbreviations for your domain.</p>
 <h3 id="conversion">RVC v2 · experimental</h3>
@@ -171,6 +171,8 @@ with Runtime(cfg, validator=lambda t: len(t) &lt; 80) as rt:
 <p>See <a href="https://github.com/romantrnt/s2s/blob/main/examples/policy.py">the runnable policy</a>. Omit the callable to use the configured judge. Start a compatible server before running <code>s2s -c examples/chat.toml ask "Hello"</code>. Direct input bypasses chat but still passes validation.</p>
 </section>
 <section id="timing"><h2>Latency &amp; limits</h2>
+<p>On a 96-target Russian diagnostic, Balanced marked 86 correctly and skipped 10. Coverage marked 92 correctly, missed 3 and made one error. Warm CPU normalization in Balanced took 8.16 ms median and 9.68 ms at p95. <a href="https://github.com/romantrnt/s2s/blob/main/docs/voice.md#measurements">Method and results by strategy</a></p>
+<p>For a hard cut between phrases, try a 5 ms crossfade instead of a release ramp. Enable the optional microphone onset gap guard if isolated bursts interrupt playback. These controls have synthetic tests only.</p>
 <p>Run <code>python examples/benchmark.py</code> after the demo install. A Linux CPU run on an i5-10300H, Python 3.13.16, PocketSphinx 5.1.1 and eSpeak NG 1.52.0 produced the following elapsed times in milliseconds. One synthetic utterance, one cold turn, five warm turns, no chat or conversion.</p>
 <table><thead><tr><th>Boundary</th><th>Cold</th><th>Warm median</th></tr></thead><tbody><tr><td>Recognition complete</td><td>399</td><td>159</td></tr><tr><td>First PCM available</td><td>406</td><td>166</td></tr><tr><td>Memory sink complete</td><td>406</td><td>166</td></tr></tbody></table>
 <p>These figures exclude input generation, capture, endpoint delay and hardware buffers. Metrics use monotonic elapsed milliseconds. <code>first_pcm</code> precedes the sink call, <code>written</code> follows it. A write does not prove audibility. Text and PCM queues default to two items each. The 120 s deadline stops delivery. Native calls may finish later on a serialized worker.</p>

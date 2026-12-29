@@ -705,7 +705,8 @@ body:has(#configure:target) header div {
     font-size: 12px;
   }
   .brand img {
-    display: none;
+    width: 22px;
+    height: 22px;
   }
   #configure .tools button {
     font-size: 13px;

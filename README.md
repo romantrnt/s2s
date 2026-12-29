@@ -1,4 +1,4 @@
-<img src="docs/mark.svg" alt="" width="58" align="left">
+<img src="docs/mark.png" alt="" width="58" align="left">
 
 # S2S
 

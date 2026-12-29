@@ -19,3 +19,15 @@ Keep model imports lazy. Add an adapter contract test that runs without weights.
 The Pages site is plain HTML, CSS and JavaScript. Serve it with `python -m http.server 8000 --bind 127.0.0.1 --directory docs`. Check narrow screens and validate generated TOML with the CLI before submitting changes.
 
 Read [NOTICE.md](NOTICE.md) before proposing code. Discuss licensing with the maintainer before submitting material from another project.
+
+## Configurator checks
+
+Install the package first. For changes to the documentation tool, run the optional Chromium test locally.
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python tests/check_configurator.py
+```
+
+Set `CHROMIUM_PATH` to use an existing Chromium executable. The test loads the local page, checks all 432 base combinations against the Python schema, downloads the neural preset and exercises the narrow layout. No models are needed.

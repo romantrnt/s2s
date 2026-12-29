@@ -1,0 +1,57 @@
+"""Optional browser smoke test. Run from the checkout after installing Playwright."""
+
+import os
+import tomllib
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from s2s_core import Config
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        page = browser.new_page()
+        page.goto((ROOT / "docs/index.html").as_uri() + "#configure")
+        variants = page.evaluate((ROOT / "tests/configurator.js").read_text(encoding="utf8"))
+        assert len(variants) == 432
+        for state, source, run in variants:
+            data = tomllib.loads(source)
+            config = Config.model_validate(data)
+            assert config.rvc.enabled == state["rvc"]
+            assert config.service.chat == state["chat"]
+            assert config.service.validator == state["validation"]
+            assert config.speech.engine == state["voice"]
+            if state["input"] == "text":
+                assert "asr" not in data
+                assert (" ask " if state["chat"] else " say ") in run
+            else:
+                assert config.asr.engine == state["asr"]
+                assert run.endswith(" mic" if state["input"] == "mic" else " file input.wav")
+
+        page.click("#resetConfig")
+        assert not page.is_checked("#rvc")
+        page.click("#neuralPreset")
+        with page.expect_download() as event:
+            page.click("#save")
+        downloaded = Config.load(event.value.path())
+        preset = Config.load(ROOT / "examples/neural.toml")
+        assert downloaded.asr == preset.asr
+        assert downloaded.speech == preset.speech
+        assert downloaded.chunks == preset.chunks
+        page.set_viewport_size({"width": 360, "height": 800})
+        page.click("#step-input")
+        page.check("[name=input][value=text]")
+        assert page.is_disabled("#step-asr")
+        for view in ("file", "commands", "pipeline"):
+            page.click(f'button[data-view="{view}"]')
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        browser.close()
+    print("432 combinations, reset, exported preset and mobile views passed")
+
+
+if __name__ == "__main__":
+    main()

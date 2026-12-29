@@ -12,7 +12,7 @@
 <strong>Get started</strong>
 <a href="#start">Introduction</a><a href="#install">First turn</a><a href="#configure">Configuration lab</a>
 <strong>Build a pipeline</strong>
-<a href="#engines">Model setup</a><a href="#live">Microphone &amp; devices</a><a href="#api">Python API</a><a href="#policy">Validation</a>
+<a href="#neural">Neural CPU example</a><a href="#engines">Model setup</a><a href="#live">Microphone &amp; devices</a><a href="#api">Python API</a><a href="#policy">Validation</a>
 <strong>Reference</strong><a href="#timing">Latency &amp; limits</a><a href="#problems">Troubleshooting</a><a href="schema.json">JSON Schema ↗</a></nav>
 <main>
 <section id="start">
@@ -51,6 +51,21 @@ s2s chunks "Ready? Temperature is 21.5 degrees. Next."</code></pre>
 <button id="save">Download local.toml</button>
 <h3>Run from the checkout</h3><pre><code id="run"></code></pre>
 <p>Review the paths and endpoint before running. <code>check</code> validates settings only. Install any <a href="#engines">model assets</a> separately. Use <code>S2S_RVC=0</code> or <code>S2S_RVC=1</code> to override the file.</p>
+</section>
+<section id="neural"><h2>Run a neural turn on CPU</h2>
+<p>This example speaks two Russian sentences with <a href="https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/denis/medium/MODEL_CARD">Piper Denis medium</a>, transcribes the synthetic WAV with <a href="https://huggingface.co/Systran/faster-whisper-tiny">Faster Whisper tiny</a> and speaks the transcript. Review the model terms first. The Denis card lists CC0 training data. The two model downloads total about 141 MB before Python dependencies.</p>
+<pre><code>python -m pip install '.[piper,whisper]' huggingface_hub
+hf download rhasspy/piper-voices --revision b35e8d70c72a6e090b48d2886a80bce91d8a9593 --include 'ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx*' --local-dir models/piper
+hf download Systran/faster-whisper-tiny --revision d90ca5fe260221311c53c58e660288d3deb8d356 --local-dir models/whisper-tiny
+s2s -c examples/neural.toml --metrics say "Доброе утро. Сегодня хорошая погода." -o source.wav
+s2s -c examples/neural.toml asr source.wav
+s2s -c examples/neural.toml --metrics file source.wav -o reply.wav
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 python examples/neural.py</code></pre>
+<h3>Measured runs</h3>
+<p>Linux cloud CPU, AMD EPYC 9V74, Python 3.12.16, piper-tts 1.9.3, ONNX Runtime 1.32.0, faster-whisper 1.2.1 and CTranslate2 4.9.5. We used CPU int8 recognition with beam 3, two OpenMP threads and one OpenBLAS thread. Chat, validation and conversion were off.</p>
+<table><thead><tr><th>Path</th><th>First output PCM</th></tr></thead><tbody><tr><td>CLI direct text, fresh process</td><td>977 ms</td></tr><tr><td>CLI speech turn, fresh process</td><td>2,256 ms</td></tr><tr><td>Python speech turn, two series of five warm runs, medians</td><td>762 and 1,046 ms</td></tr></tbody></table>
+<p>Timing starts inside the runtime. The CLI generated a 3.46 s source and a 2.88 s reply at 24 kHz. The recognizer returned “Добое утро, сегодня хорошие по годы.” Synthesis varies between runs. Treat this as a functioning speech path with transcription errors. Hardware capture, speaker output and time before the runtime starts are excluded.</p>
+<p>The script holds the last text delta until the first PCM write. It then cancels a turn at a blocked memory sink and verifies that the next one can synthesize audio. This test never opens a microphone or measures physical barge-in.</p>
 </section>
 <section id="engines"><h2>Model setup</h2>
 <p>Use local models you have permission to run. No model files or voices ship in this project. The <a href="https://github.com/romantrnt/s2s/tree/main/examples">example presets</a> resolve paths from your working directory.</p>
@@ -126,7 +141,7 @@ with Runtime(cfg, validator=lambda t: len(t) &lt; 80) as rt:
 <dt>Wrong words in the demo</dt><dd>The small English decoder can mishear synthetic speech. Use a language-matched recognizer and evaluate your own corpus.</dd>
 <dt>Silent or clipped input</dt><dd>Check channel and native sample rate. Reduce onset for quiet voices or increase silence to preserve pauses. Install PortAudio for live I/O.</dd>
 <dt>CUDA out of memory</dt><dd>Run one model at a time, disable conversion and move ASR to CPU. GPU memory and real-time speed have not been measured.</dd>
-<dt>What has been verified?</dt><dd>CPU file mode and synthetic speech ran end to end. Neural adapters, the RVC worker, external servers and physical devices still require integration testing with your hardware and assets.</dd></dl>
+<dt>What has been verified?</dt><dd>The English demo and the Russian Denis / tiny CPU path ran end to end on synthetic speech. Other checkpoints, VoxCPM2, RVC, external servers and physical devices still need integration tests.</dd></dl>
 </section>
 <footer><a href="https://github.com/romantrnt/s2s/blob/main/NOTICE.md">Ownership &amp; model terms</a> · <a href="#start">Back to top ↑</a></footer>
 </main></div></body></html>

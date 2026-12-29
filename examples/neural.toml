@@ -1,0 +1,14 @@
+[asr]
+engine = "whisper"
+model = "models/whisper-tiny"
+language = "ru"
+device = "cpu"
+compute = "int8"
+beam = 3
+[speech]
+engine = "piper"
+model = "models/piper/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx"
+device = "cpu"
+[chunks]
+sentences = 1
+merge_opener = false

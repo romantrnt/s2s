@@ -73,15 +73,26 @@ S2S_RVC=1 s2s -c examples/piper.toml say "Buen día." -o converted.wav
 | Route | Install extra | Preset | Evidence |
 |---|---|---|---|
 | PocketSphinx and eSpeak | `demo` | Defaults | Real CPU speech round trip |
-| Faster Whisper | `whisper` | [Spanish](examples/piper.toml) | Adapter contract test |
+| Faster Whisper | `whisper` | [Spanish](examples/piper.toml) · [Russian](examples/neural.toml) | CPU inference with multilingual tiny, Russian input |
 | Compatible ASR, chat and judge | Base | [API](examples/api.toml) · [Judge](examples/chat.toml) | HTTP mock |
-| Piper | `piper` | [Base](examples/piper.toml) · [RVC](examples/piper-rvc.toml) | Adapter contract test |
+| Piper | `piper` | [Base](examples/piper.toml) · [RVC](examples/piper-rvc.toml) | CPU inference with Denis medium, Russian output |
 | VoxCPM2 | `vox` | [Base](examples/vox.toml) · [RVC](examples/vox-rvc.toml) | Adapter contract test |
 | Shtorm-VoxCPM2-RU | `vox,ru` | [Base](examples/shtorm.toml) · [RVC](examples/shtorm-rvc.toml) | Adapter contract test |
 | RVC v2 | [Separate interpreter](https://romantrnt.github.io/s2s/#conversion) | `S2S_RVC=1` | Experimental, routing and fallback tested |
 | PortAudio with energy or Silero VAD | `live`, optional `vad` | [Capture](examples/live.toml) | Synthetic endpoint and selection tests |
 
-For microphone input use `s2s devices`, then `s2s -c examples/live.toml listen` for one transcript or `mic` for ongoing turns. Use a headset, capture only with consent and review any configured API destinations. Live hardware, neural weights, GPU throughput and speaker identity remain unverified.
+For microphone input use `s2s devices`, then `s2s -c examples/live.toml listen` for one transcript or `mic` for ongoing turns. Use a headset, capture only with consent and review any configured API destinations. Live hardware, GPU throughput, converted voices and other neural model combinations remain unverified.
+
+## Try a neural speech turn
+
+The [CPU walkthrough](https://romantrnt.github.io/s2s/#neural) uses Piper Denis to generate Russian speech, Faster Whisper tiny to transcribe it and Piper to speak the result. The [opt-in check](examples/neural.py) also exercises incremental text, cancellation and the next turn. Supply the two local models first.
+
+```bash
+python -m pip install '.[piper,whisper]'
+python examples/neural.py
+```
+
+This checks the audio path. The tiny recognizer made word errors on the synthetic input.
 
 ## Measure and extend
 

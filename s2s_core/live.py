@@ -3,20 +3,44 @@
 import asyncio
 import queue
 import sys
+import time
+from dataclasses import dataclass
 
 import soxr
 
 from .audio import Endpoint, select
 
 
+@dataclass
+class DeviceStats:
+    first_write_ms: float | None = None
+    max_write_gap_ms: float = 0.0
+    failed_writes: int = 0
+    interrupted_writes: int = 0
+    writes: int = 0
+    frames: int = 0
+    underflows: int = 0
+    over_budget: int = 0
+    max_write_ms: float = 0.0
+    capture_gaps: int = 0
+    reopens: int = 0
+
+
 class Speaker:
-    def __init__(self, sd, cfg, echo=None):
+    def __init__(self, sd, cfg, echo=None, stats=None):
+        self.stats = stats or DeviceStats()
+        self.begin_turn()
         self.echo = echo
         self.rate = cfg.output_rate
         device = select(sd.query_devices(), cfg.output_device, "output")
         self.stream = sd.OutputStream(
             device=device, samplerate=self.rate, channels=1, dtype="float32", latency="low"
         )
+
+    def begin_turn(self):
+        self.started = time.perf_counter()
+        self.previous = None
+        self.stats.first_write_ms = None
 
     async def write(self, block):
         if not self.stream.active:
@@ -28,9 +52,31 @@ class Speaker:
                     block.samples[offset : offset + step],
                     self.stream.time + self.stream.latency,
                 )
-            if await asyncio.to_thread(
-                self.stream.write, block.samples[offset : offset + step]
-            ):
+            chunk = block.samples[offset : offset + step]
+            started = time.perf_counter()
+            try:
+                underrun = await asyncio.to_thread(self.stream.write, chunk)
+            except asyncio.CancelledError:
+                self.stats.interrupted_writes += 1
+                raise
+            except Exception:
+                self.stats.failed_writes += 1
+                raise
+            end = time.perf_counter()
+            if self.previous is None:
+                self.stats.first_write_ms = (end - self.started) * 1000
+            else:
+                self.stats.max_write_gap_ms = max(
+                    self.stats.max_write_gap_ms, (started - self.previous) * 1000
+                )
+            self.previous = end
+            elapsed = (end - started) * 1000
+            self.stats.writes += 1
+            self.stats.frames += len(chunk)
+            self.stats.max_write_ms = max(self.stats.max_write_ms, elapsed)
+            self.stats.over_budget += int(elapsed > len(chunk) * 1000 / self.rate)
+            if underrun:
+                self.stats.underflows += 1
                 if self.echo:
                     self.echo.reset()
                 print("output underrun", file=sys.stderr)
@@ -44,7 +90,8 @@ class Speaker:
         self.stream.close()
 
 
-async def live(runtime, once=False):
+async def live(runtime, once=False, *, stats=None):
+    stats = stats or DeviceStats()
     import sounddevice as sd
 
     options = runtime.config.audio
@@ -53,10 +100,11 @@ async def live(runtime, once=False):
     for attempt in range(options.restart_limit + 1):
         echo = Echo(options.echo_delay_ms) if options.echo == "speex" and not once else None
         try:
-            return await _session(runtime, once, sd, options, echo)
+            return await _session(runtime, once, sd, options, echo, stats)
         except (OSError, sd.PortAudioError):
             if attempt == options.restart_limit:
                 raise
+            stats.reopens += 1
             print("reopening audio streams", file=sys.stderr)
             await asyncio.sleep(0.2 * (attempt + 1))
         finally:
@@ -64,7 +112,7 @@ async def live(runtime, once=False):
                 echo.close()
 
 
-async def _session(runtime, once, sd, options, echo):
+async def _session(runtime, once, sd, options, echo, stats):
     cfg = runtime.config.capture
     endpoint = Endpoint(cfg, options=options)
     device = select(sd.query_devices(), cfg.input_device, "input", cfg.channel + 1)
@@ -84,7 +132,7 @@ async def _session(runtime, once, sd, options, echo):
         return soxr.ResampleStream(cfg.input_rate, 16000, 1)
 
     convert = resampler()
-    speaker = None if once else Speaker(sd, cfg, echo)
+    speaker = None if once else Speaker(sd, cfg, echo, stats)
     preview = None
     task = None
 
@@ -96,6 +144,7 @@ async def _session(runtime, once, sd, options, echo):
 
     async def answer(audio):
         try:
+            speaker.begin_turn()
             await runtime.run(audio, speaker)
             await asyncio.to_thread(speaker.stream.stop)
         except (OSError, sd.PortAudioError):
@@ -123,6 +172,7 @@ async def _session(runtime, once, sd, options, echo):
                     task.result()
                     task = None
                 if overflow:
+                    stats.capture_gaps += 1
                     if preview:
                         preview.cancel()
                     if echo:

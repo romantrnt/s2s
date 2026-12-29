@@ -123,6 +123,8 @@ Pass `before=` and `after=` callables to Normalizer, or supply your own `Runtime
 
 ## Capability inventory
 
+See [acceptance checks and signal diagnostics](acceptance.md) for the responsive preset, interruption confirmation, Russian time and unit rules, content-free measurements and repeatable audio comparisons.
+
 | Area | Implemented and configurable | Remaining boundary |
 | --- | --- | --- |
 | Input | Device name/index, channel, bounded capture backlog, gap reset, streaming resampling, pre-roll, onset/hold, silence and duration limit, optional Silero, RMS floor and adaptive `noise_ratio` | No neural denoiser, wake word or semantic endpoint predictor |

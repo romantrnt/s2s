@@ -21,8 +21,61 @@ def _number(m):
     return prefix + num2words(raw, lang="ru")
 
 
-def expand(text, *, dates=False, numbers=True):
+# Forms in order: nominative singular, genitive singular, genitive plural,
+# dative singular, dative plural. Only explicit unit codes trigger agreement.
+UNITS = {
+    "ч": ("masculine", "час часа часов часу часам"),
+    "мин": ("feminine", "минута минуты минут минуте минутам"),
+    "км": ("masculine", "километр километра километров километру километрам"),
+    "м": ("masculine", "метр метра метров метру метрам"),
+    "кг": ("masculine", "килограмм килограмма килограммов килограмму килограммам"),
+    "л": ("masculine", "литр литра литров литру литрам"),
+}
+MEASURE = re.compile(r"(?<![\w.,+−-])(\d{1,6})[ \u00a0]*(км|кг|мин|л|ч|м)(?!\w)")
+CLOCK = re.compile(r"(?<![\w:])(\d{1,2}):(\d{2})(?![\w:])")
+
+
+def _measure(value, unit, case="nominative"):
+    gender, names = UNITS[unit]
+    last = 0 if 11 <= value % 100 <= 14 else value % 10
+    index = 0 if last == 1 else 1 if 2 <= last <= 4 else 2
+    if case == "genitive":
+        index = 1 if last == 1 else 2
+    if case == "dative":
+        index = 3 if last == 1 else 4
+    return num2words(value, lang="ru", gender=gender, case=case) + " " + names.split()[index]
+
+
+def _unit(m):
+    prefix = m.string[: m.start()]
+    case = "nominative"
+    if re.search(r"\b(?:от|до|без|около|после|более|менее)\s+$", prefix, re.I):
+        case = "genitive"
+    elif re.search(r"\b(?:к|по)\s+$", prefix, re.I):
+        case = "dative"
+    return _measure(int(m[1]), m[2], case)
+
+
+def _time(m):
+    hour, minute = int(m[1]), int(m[2])
+    if hour > 23 or minute > 59:
+        return m[0]
+    return _measure(hour, "ч") + " " + _measure(minute, "мин")
+
+
+def expand(text, *, dates=False, numbers=True, units=False, clock=False):
     def plain(s):
+        if units:
+            s = MEASURE.sub(_unit, s)
+        if clock:
+            pieces = []
+            cursor = 0
+            for m in CLOCK.finditer(s):
+                left = s[cursor : m.start()]
+                pieces.extend((NUMBER.sub(_number, left) if numbers else left, _time(m)))
+                cursor = m.end()
+            s = s[cursor:]
+            return "".join(pieces) + (NUMBER.sub(_number, s) if numbers else s)
         return NUMBER.sub(_number, s) if numbers else s
 
     if not dates:

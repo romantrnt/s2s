@@ -3,6 +3,7 @@
 from collections import OrderedDict
 
 import numpy as np
+import soxr
 
 from .audio import PCM
 
@@ -57,6 +58,33 @@ class Edges:
         self.start = True
         self.gap = False
         self.level = 1.0
+        self.filter = None
+        self.source_rate = None
+
+    def _flush_filter(self):
+        if self.filter is not None:
+            samples = self.filter.resample_chunk(np.empty(0, np.float32), last=True)
+            self.filter = None
+            if len(samples):
+                yield from self.push(PCM(samples.clip(-1, 1), self.rate))
+
+    def accept(self, pcm):
+        if self.cfg.streaming_resample or self.cfg.pcm_block_ms:
+            if self.source_rate != pcm.rate:
+                yield from self._flush_filter()
+                self.source_rate = pcm.rate
+            if pcm.rate != self.rate:
+                if self.filter is None:
+                    self.filter = soxr.ResampleStream(pcm.rate, self.rate, 1)
+                samples = self.filter.resample_chunk(pcm.samples)
+                if len(samples):
+                    yield from self.push(PCM(samples.clip(-1, 1), self.rate))
+                return
+        yield from self.push(pcm)
+
+    def end_phrase(self, *, final=False):
+        yield from self._flush_filter()
+        yield from self.finish(final=final)
 
     def push(self, pcm):
         x = pcm.at(self.rate).samples

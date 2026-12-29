@@ -1,0 +1,19 @@
+# Optional controls for streamed text and live capture.
+queue = 2
+
+[capture]
+barge_confirm_ms = 320
+barge_min_rms = 0.03
+onset_gap_ms = 64
+
+[chunks]
+first_words = 14
+later_words = 32
+pause_ms = 170
+merge_opener = true
+
+[audio]
+pcm_block_ms = 40
+streaming_resample = true
+noise_ratio = 2
+release_ms = 3

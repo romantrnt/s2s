@@ -26,6 +26,11 @@ async def execute(args):
         cfg = cfg.model_copy(
             update={"stress": cfg.stress.model_copy(update={"strategy": args.stress_strategy})}
         )
+    if cmd == "inspect":
+        from .diagnostics import inspect_audio
+
+        print(json.dumps(asdict(inspect_audio(PCM.read(args.wav, cfg.capture.channel)))))
+        return
     if cmd == "check":
         print("configuration valid")
         return
@@ -62,9 +67,14 @@ async def execute(args):
         if args.warmup:
             await runtime.warmup()
         if cmd in ("listen", "mic"):
-            from .live import live
+            from .live import DeviceStats, live
 
-            result = await live(runtime, cmd == "listen")
+            device_stats = DeviceStats()
+            try:
+                result = await live(runtime, cmd == "listen", stats=device_stats)
+            finally:
+                if args.metrics:
+                    print(json.dumps(asdict(device_stats)), file=sys.stderr)
             if result is not None:
                 print(result)
             return
@@ -84,7 +94,15 @@ async def execute(args):
         elif cmd in ("asr", "file"):
             audio = PCM.read(args.wav, cfg.capture.channel)
             if cmd == "asr":
-                print(await runtime.transcribe(audio))
+                transcript = await runtime.transcribe_detailed(audio)
+                if args.metrics:
+                    print(
+                        json.dumps(
+                            {k: v for k, v in asdict(transcript).items() if k != "text"}
+                        ),
+                        file=sys.stderr,
+                    )
+                print(transcript.text)
                 return
             result = await runtime.render(audio)
         elif cmd == "interactive":
@@ -101,6 +119,7 @@ async def execute(args):
                         break
                     if not text.strip():
                         break
+                    speaker.begin_turn()
                     await runtime.run(text, speaker, direct=True)
                     speaker.stream.stop()
             finally:
@@ -125,6 +144,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in {
         "demo": "synthetic speech round trip",
+        "inspect": "measure a WAV without recognition",
         "asr": "transcribe a WAV",
         "file": "speech to speech from WAV",
         "listen": "transcribe one microphone turn",
@@ -140,7 +160,7 @@ def main():
         "chunks": "inspect segmentation",
     }.items():
         sub = commands.add_parser(name, help=help_text)
-        if name in ("asr", "file"):
+        if name in ("asr", "file", "inspect"):
             sub.add_argument("wav")
         if name in ("say", "ask", "chunks", "normalize", "reply"):
             sub.add_argument("text")

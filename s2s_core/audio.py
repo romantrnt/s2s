@@ -115,7 +115,9 @@ class Endpoint:
             score = self.detector(x) if self.detector else min(1.0, 12 * rms)
             threshold = cfg.sustain if self.frames else cfg.onset
             if playing:
-                threshold = max(threshold, 0.32 if self.frames else 0.55)
+                threshold = max(
+                    threshold, cfg.barge_sustain if self.frames else cfg.barge_onset
+                )
             speaking = score >= threshold
             if not self.frames:
                 if not speaking:
@@ -123,7 +125,9 @@ class Endpoint:
                         rms, 2.5 * max(0.001, self.noise)
                     )
                 speaking = speaking and rms >= max(
-                    self.options.min_rms, self.options.noise_ratio * self.noise
+                    self.options.min_rms,
+                    self.options.noise_ratio * self.noise,
+                    cfg.barge_min_rms if playing else 0,
                 )
             if not self.frames and not speaking:
                 if cfg.preroll_ms:
@@ -131,7 +135,14 @@ class Endpoint:
                 continue
             self.frames.append(x.copy())
             self.quiet = 0 if speaking else self.quiet + 32
-            if speaking:
+            strict = playing and bool(cfg.barge_confirm_ms or cfg.barge_min_rms)
+            if (
+                strict
+                and not self.confirmed
+                and (score < max(cfg.barge_onset, cfg.onset) or rms < cfg.barge_min_rms)
+            ):
+                self.voiced = 0
+            elif speaking:
                 self.voiced += 32
             if (
                 not self.confirmed
@@ -145,7 +156,9 @@ class Endpoint:
                 self.frames = []
                 self.voiced = self.quiet = 0
                 continue
-            if not self.confirmed and self.voiced >= cfg.confirm_ms:
+            if not self.confirmed and self.voiced >= (
+                max(cfg.confirm_ms, cfg.barge_confirm_ms) if playing else cfg.confirm_ms
+            ):
                 self.confirmed = True
                 yield "onset", None
             cap = len(self.frames) * 32 >= cfg.limit_ms

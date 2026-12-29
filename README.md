@@ -100,6 +100,8 @@ For Russian stress, [compare all five CPU modes](docs/voice.md#measurements) or 
 
 ## Measure and extend
 
+[Runtime checks and tuning](docs/acceptance.md) cover interruption thresholds, word limits, resampling and queue budgets. Try `python -m examples.processing_bench` with synthetic signals or `s2s inspect output.wav` for signal statistics.
+
 Run `python examples/benchmark.py` for one cold and five warm synthetic turns. One Linux CPU run measured **406 ms cold and 166 ms warm median** from available input PCM to first output PCM, excluding hardware, chat and conversion. [Method and caveats](https://romantrnt.github.io/s2s/#timing).
 
 Use `s2s schema` for JSON Schema and `s2s -c local.toml check` to validate settings. See [Contributing](CONTRIBUTING.md) and [ownership and model terms](NOTICE.md). No model weights or voice recordings are included.

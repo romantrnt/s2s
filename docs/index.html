@@ -171,6 +171,9 @@ with Runtime(cfg, validator=lambda t: len(t) &lt; 80) as rt:
 <p>See <a href="https://github.com/romantrnt/s2s/blob/main/examples/policy.py">the runnable policy</a>. Omit the callable to use the configured judge. Start a compatible server before running <code>s2s -c examples/chat.toml ask "Hello"</code>. Direct input bypasses chat but still passes validation.</p>
 </section>
 <section id="timing"><h2>Latency &amp; limits</h2>
+<p>Use <a href="https://github.com/romantrnt/s2s/blob/main/examples/responsive.toml">the responsive preset</a> to try word limits, a pause threshold and 40 ms queue blocks. Stateful resampling preserves filter history between speech blocks. Run <code>python -m examples.processing_bench</code> to compare both paths. <a href="https://github.com/romantrnt/s2s/blob/main/docs/acceptance.md">Runtime checks and known limits</a></p>
+<pre tabindex="0"><code>s2s -c examples/responsive.toml --metrics file input.wav -o output.wav
+s2s inspect output.wav</code></pre>
 <p>On a 96-target Russian diagnostic, Balanced marked 86 correctly and skipped 10. Coverage marked 92 correctly, missed 3 and made one error. Warm CPU normalization in Balanced took 8.16 ms median and 9.68 ms at p95. <a href="https://github.com/romantrnt/s2s/blob/main/docs/voice.md#measurements">Method and results by strategy</a></p>
 <p>For a hard cut between phrases, try a 5 ms crossfade instead of a release ramp. Enable the optional microphone onset gap guard if isolated bursts interrupt playback. These controls have synthetic tests only.</p>
 <p>Run <code>python examples/benchmark.py</code> after the demo install. A Linux CPU run on an i5-10300H, Python 3.13.16, PocketSphinx 5.1.1 and eSpeak NG 1.52.0 produced the following elapsed times in milliseconds. One synthetic utterance, one cold turn, five warm turns, no chat or conversion.</p>

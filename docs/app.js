@@ -103,6 +103,7 @@ stage(
     group(
       "captureFields",
       field("inputDevice", "Input device", "", "placeholder='System default'") +
+        number("bargeWait", "Interrupt confirmation, ms (0 inherits)", 0, 0, 1500) +
         toggle("gap", "Restart onset after 64 ms of quiet") +
         number("silence", "End of turn, ms", 480, 64, 3000) +
         toggle("silero", "Use Silero VAD") +
@@ -204,6 +205,9 @@ stage(
   number("sentences", "Sentences per chunk", 2, 1, 3) +
     number("first", "First target, characters", 120, 16, 600) +
     number("target", "Later target, characters", 240, 16, 600) +
+    number("openingWords", "First word limit (0 disables)", 0, 0, 200) +
+    number("laterWords", "Later word limit (0 disables)", 0, 0, 200) +
+    number("pause", "Flush complete sentences after idle, ms", 0, 0, 5000) +
     toggle("merge", "Merge short openers", true),
   'Targets guide sentence grouping. At 600 characters the splitter looks for a clause or space. <a href="#timing">Latency and limits</a>',
 );
@@ -271,7 +275,8 @@ stage(
         "required",
       ) +
         device("shtormGPU", true) +
-        toggle("numbers", "Expand Russian numbers"),
+        toggle("numbers", "Expand Russian numbers") +
+        toggle("units", "Read metric units and clock times"),
     ),
   'Paths are relative to your working directory. <a href="#engines">Install voices and models</a>',
 );
@@ -304,7 +309,9 @@ stage(
 stage(
   "output",
   "Output",
-  number("gain", "Output gain, %", 100, 1, 100) +
+  number("pcmBlock", "Queue block limit, ms (0 disables)", 0, 0, 2000) +
+    toggle("stateful", "Keep resampler state within each phrase") +
+    number("gain", "Output gain, %", 100, 1, 100) +
     number("overlap", "Crossfade between phrases, ms", 0, 0, 20) +
     number("release", "Fade out per phrase, ms", 0, 0, 20) +
     number("reuse", "Keep speech in memory, seconds", 0, 0, 120) +
@@ -449,6 +456,7 @@ function update() {
     if (value("inputDevice")) capture.input_device = deviceName("inputDevice");
     if (value("outputDevice"))
       capture.output_device = deviceName("outputDevice");
+    if (+value("bargeWait")) capture.barge_confirm_ms = +value("bargeWait");
     if (checked("gap")) capture.onset_gap_ms = 64;
     if (checked("silero")) extra.add("vad");
     Object.assign(capture, {
@@ -497,6 +505,9 @@ function update() {
     if (+value(id) !== initial) chunks[id] = +value(id);
   }
   if (!checked("merge")) chunks.merge_opener = false;
+  if (+value("openingWords")) chunks.first_words = +value("openingWords");
+  if (+value("laterWords")) chunks.later_words = +value("laterWords");
+  if (+value("pause")) chunks.pause_ms = +value("pause");
   config.chunks = chunks;
   if (stress !== "off") {
     extra.add("stress");
@@ -522,6 +533,10 @@ function update() {
     extra.add(engine === "piper" ? "piper" : "vox");
     config.speech.model = value(engine + "Path");
     config.speech.device = checked(engine + "GPU") ? "cuda" : "cpu";
+    if (engine === "shtorm" && checked("units")) {
+      config.profile = { units_ru: true, clock_ru: true };
+      extra.add("ru");
+    }
     if (engine === "shtorm" && checked("numbers")) {
       config.speech.numbers_ru = true;
       extra.add("ru");
@@ -544,6 +559,8 @@ function update() {
   }
 
   const audio = {};
+  if (+value("pcmBlock")) audio.pcm_block_ms = +value("pcmBlock");
+  if (checked("stateful")) audio.streaming_resample = true;
   if (+value("gain") !== 100) audio.gain = +value("gain") / 100;
   el("release").disabled = +value("overlap") > 0;
   if (+value("overlap")) audio.overlap_ms = +value("overlap");

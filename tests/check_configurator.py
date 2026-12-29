@@ -61,6 +61,28 @@ def main():
             assert (
                 Config.model_validate(tomllib.loads(page.inner_text("#toml"))).audio.gain == 0.6
             )
+        page.click("#step-output")
+        page.fill("#pcmBlock", "50")
+        page.check("#stateful")
+        page.click("#step-chunks")
+        page.fill("#openingWords", "12")
+        page.fill("#laterWords", "30")
+        page.fill("#pause", "120")
+        page.click("#step-input")
+        page.check("[name=input][value=mic]")
+        page.fill("#bargeWait", "320")
+        page.click("#step-voice")
+        page.check("[name=voice][value=shtorm]")
+        page.check("#units")
+        current = Config.model_validate(tomllib.loads(page.inner_text("#toml")))
+        assert current.profile.clock_ru and current.profile.units_ru
+        assert current.capture.barge_confirm_ms == 320
+        assert current.audio.streaming_resample and current.audio.pcm_block_ms == 50
+        assert (
+            current.chunks.first_words,
+            current.chunks.later_words,
+            current.chunks.pause_ms,
+        ) == (12, 30, 120)
         page.click("#resetConfig")
         assert not page.is_checked("#rvc")
         page.click("#neuralPreset")

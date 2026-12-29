@@ -5,6 +5,7 @@ import inspect
 import time
 from collections.abc import AsyncIterable, Iterable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import aclosing
 from dataclasses import dataclass
 from functools import partial
 from typing import Protocol
@@ -14,6 +15,7 @@ import numpy as np
 from .audio import PCM, Endpoint
 from .backends import Recognizer, ServiceClient, Synthesizer, convert
 from .config import Config
+from .diagnostics import Transcript
 from .output import Edges, VoiceCache
 from .stream import Chat, Transcriber
 from .text import Normalizer, SentenceChunker
@@ -35,6 +37,8 @@ class Event:
     ms: float
     depth: int = 0
     frames: int = 0
+    text_depth: int = 0
+    wait_ms: float = 0.0
 
 
 class Rejected(ValueError):
@@ -59,6 +63,30 @@ class Memory:
 
 async def _literal(text):
     yield text
+
+
+async def _paced(stream, delay):
+    """Keep a single pending read across a pause, without cancelling the upstream iterator."""
+    if not delay:
+        async for part in stream:
+            yield False, part
+        return
+    it = aiter(stream)
+    eof = object()
+    while True:
+        task = asyncio.ensure_future(anext(it, eof))
+        try:
+            done, _ = await asyncio.wait([task], timeout=delay / 1000)
+            if not done:
+                yield True, None
+            part = await task
+            if part is eof:
+                return
+            yield False, part
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 class Runtime:
@@ -115,12 +143,20 @@ class Runtime:
         self.close()
 
     async def transcribe(self, audio: PCM) -> str:
+        return (await self.transcribe_detailed(audio)).text
+
+    async def transcribe_detailed(self, audio: PCM) -> Transcript:
         async with asyncio.timeout(self.config.deadline):
             if self.config.asr.engine == "api":
-                return await self.api.recognize(audio.at(16000), self.config.asr)
-            return await asyncio.get_running_loop().run_in_executor(
+                return Transcript(await self.api.recognize(audio.at(16000), self.config.asr))
+            if isinstance(self.recognizer, Recognizer):
+                return await asyncio.get_running_loop().run_in_executor(
+                    self.asr_lane, self.recognizer.detailed, audio
+                )
+            value = await asyncio.get_running_loop().run_in_executor(
                 self.asr_lane, self.recognizer, audio
             )
+            return value if isinstance(value, Transcript) else Transcript(value)
 
     async def transcribe_stream(self, frames):
         """Yield revisable prefixes and final local ASR text for 16 kHz mono frames."""
@@ -153,21 +189,29 @@ class Runtime:
         mode = cfg.service.validator
         total = 0
         pieces = []
-        async for part in stream:
-            if not isinstance(part, str):
-                raise TypeError("expected text")
-            if not part:
-                continue
-            if not total:
-                emit("first_token")
-            total += len(part)
-            if total > cfg.max_chars:
-                raise ValueError("text budget exceeded")
-            if mode == "full":
-                pieces.append(part)
-            else:
-                for block in chunker.feed(part):
-                    yield block
+        async with aclosing(
+            _paced(stream, 0 if mode == "full" else cfg.chunks.pause_ms)
+        ) as paced:
+            async for paused, part in paced:
+                if paused:
+                    for block in chunker.on_pause():
+                        emit("pause_flush")
+                        yield block
+                    continue
+                if not isinstance(part, str):
+                    raise TypeError("expected text")
+                if not part:
+                    continue
+                if not total:
+                    emit("first_token")
+                total += len(part)
+                if total > cfg.max_chars:
+                    raise ValueError("text budget exceeded")
+                if mode == "full":
+                    pieces.append(part)
+                else:
+                    for block in chunker.feed(part):
+                        yield block
         if mode == "full":
             full = "".join(pieces)
             await self._check(full)
@@ -234,7 +278,7 @@ class Runtime:
             rate = cfg.capture.output_rate
             loop = asyncio.get_running_loop()
 
-            def emit(name, frames=0):
+            def emit(name, frames=0, wait_ms=0.0):
                 self.observe(
                     Event(
                         name,
@@ -242,25 +286,51 @@ class Runtime:
                         round((time.perf_counter() - started) * 1000, 2),
                         pcmq.qsize(),
                         frames,
+                        textq.qsize(),
+                        round(wait_ms, 3),
                     )
                 )
 
             boundary = object()
 
+            async def enqueue(audio):
+                step = (
+                    max(1, audio.rate * cfg.audio.pcm_block_ms // 1000)
+                    if cfg.audio.pcm_block_ms
+                    else len(audio.samples)
+                )
+                for start in range(0, len(audio.samples), step):
+                    part = (
+                        audio
+                        if step >= len(audio.samples)
+                        else PCM(audio.samples[start : start + step].copy(), audio.rate)
+                    )
+                    start_wait = time.perf_counter()
+                    await pcmq.put(part)
+                    emit(
+                        "pcm_queued",
+                        len(part.samples),
+                        1000 * (time.perf_counter() - start_wait),
+                    )
+
             async def produce():
                 first = True
                 text = source
                 if isinstance(text, PCM):
-                    text = await self.transcribe(text)
+                    transcript = await self.transcribe_detailed(text)
+                    text = transcript.text
                     emit("recognized")
+                    if transcript.quality is not None and transcript.quality < 0.45:
+                        emit("weak_recognition")
                 if isinstance(text, str):
                     if not text.strip() or len(text) > cfg.max_chars:
                         raise ValueError("empty or oversized input")
                     stream = self.chat(text) if self.chat and not direct else _literal(text)
                 else:
                     stream = text
+                segments = self._chunks(stream, emit)
                 try:
-                    async for block in self._chunks(stream, emit):
+                    async for block in segments:
                         if cfg.service.validator == "chunk":
                             await self._check(block)
                         normalize = (
@@ -273,9 +343,11 @@ class Runtime:
                         if not prepared or len(prepared) > 4096:
                             raise ValueError("empty or oversized normalized text")
                         emit("normalized")
+                        start_wait = time.perf_counter()
                         await textq.put(prepared)
-                        emit("queued")
+                        emit("queued", wait_ms=1000 * (time.perf_counter() - start_wait))
                 finally:
+                    await segments.aclose()
                     if hasattr(stream, "aclose"):
                         await stream.aclose()
                 await textq.put(None)
@@ -303,8 +375,7 @@ class Runtime:
                             total += len(audio.samples) / audio.rate
                             if total > 90:
                                 raise ValueError("turn exceeds 90 seconds")
-                            await pcmq.put(audio)
-                            emit("pcm_queued", len(audio.samples))
+                            await enqueue(audio)
                     finally:
                         if hasattr(iterator, "close"):
                             if asyncio.current_task().cancelling():
@@ -332,9 +403,14 @@ class Runtime:
                         total += len(audio.samples) / audio.rate
                         if total > 90:
                             raise ValueError("turn exceeds 90 seconds")
-                        await pcmq.put(audio)
-                        emit("pcm_queued", len(audio.samples))
-                    if cfg.audio.release_ms or cfg.audio.silence_ms or cfg.audio.overlap_ms:
+                        await enqueue(audio)
+                    if (
+                        cfg.audio.release_ms
+                        or cfg.audio.silence_ms
+                        or cfg.audio.overlap_ms
+                        or cfg.audio.pcm_block_ms
+                        or cfg.audio.streaming_resample
+                    ):
                         await pcmq.put(boundary)
                 await pcmq.put(None)
 
@@ -345,9 +421,9 @@ class Runtime:
                 while True:
                     block = await pcmq.get()
                     outputs = (
-                        edges.finish(final=block is None)
+                        edges.end_phrase(final=block is None)
                         if block is None or block is boundary
-                        else edges.push(block)
+                        else edges.accept(block)
                     )
                     for output in outputs:
                         if self.postprocess is not None:
@@ -359,8 +435,13 @@ class Runtime:
                             raise ValueError("output exceeds 90 seconds")
                         if first:
                             emit("first_pcm")
+                        start_wait = time.perf_counter()
                         await sink.write(output)
-                        emit("written", len(output.samples))
+                        emit(
+                            "written",
+                            len(output.samples),
+                            1000 * (time.perf_counter() - start_wait),
+                        )
                         first = False
                     if block is None:
                         break

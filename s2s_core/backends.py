@@ -11,6 +11,7 @@ import httpx
 import numpy as np
 
 from .audio import PCM
+from .diagnostics import Transcript, whisper_result
 
 
 def local(path):
@@ -25,6 +26,9 @@ class Recognizer:
         self.lock = threading.Lock()
 
     def __call__(self, audio):
+        return self.detailed(audio).text
+
+    def detailed(self, audio):
         cfg = self.cfg
         with self.lock:
             audio = audio.at(16000)
@@ -39,7 +43,7 @@ class Recognizer:
                 finally:
                     self.model.end_utt()
                 result = self.model.hyp()
-                return result.hypstr if result else ""
+                return Transcript(result.hypstr if result else "")
             from faster_whisper import WhisperModel
 
             if self.model is None:
@@ -58,7 +62,7 @@ class Recognizer:
                 condition_on_previous_text=cfg.previous_text,
                 vad_filter=cfg.vad_filter,
             )
-            return "".join(p.text for p in parts).strip()
+            return whisper_result(parts)
 
 
 class ServiceClient:

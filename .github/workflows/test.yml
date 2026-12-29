@@ -30,3 +30,4 @@ jobs:
           s2s demo
           s2s --metrics file reply.wav -o second.wav
           test -s second.wav
+          s2s inspect second.wav

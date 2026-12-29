@@ -26,12 +26,20 @@ class Capture(Settings):
     confirm_ms: int = Field(192, ge=32, le=1500)
     silence_ms: int = Field(480, ge=64, le=3000)
     limit_ms: int = Field(12000, ge=512, le=60000)
+    barge_confirm_ms: int = Field(0, ge=0, le=1500)
+    barge_min_rms: float = Field(0, ge=0, le=1)
+    barge_onset: float = Field(0.55, gt=0, le=1)
+    barge_sustain: float = Field(0.32, gt=0, le=1)
     barge_in: bool = True
     backlog: int = Field(32, ge=2, le=128)
 
     @model_validator(mode="after")
     def check(self):
-        if self.sustain > self.onset or self.confirm_ms > self.limit_ms:
+        if (
+            self.sustain > self.onset
+            or self.barge_sustain > self.barge_onset
+            or max(self.confirm_ms, self.barge_confirm_ms) > self.limit_ms
+        ):
             raise ValueError("invalid VAD hysteresis or duration")
         return self
 
@@ -125,11 +133,15 @@ class Profile(Settings):
     abbreviations: dict[Name, Name] = {}
     pronunciations: dict[Name, Name] = {}
     homographs: list[ContextRule] = Field(default_factory=list, max_length=256)
+    units_ru: bool = False
+    clock_ru: bool = False
     dates_ru: bool = False
     protect_markup: bool = True
 
 
 class AudioOptions(Settings):
+    streaming_resample: bool = False
+    pcm_block_ms: int = Field(0, ge=0, le=2000)
     overlap_ms: int = Field(0, ge=0, le=20)
 
     @model_validator(mode="after")
@@ -188,6 +200,9 @@ class Conversion(Settings):
 
 
 class Boundaries(Settings):
+    first_words: int = Field(0, ge=0, le=200)
+    later_words: int = Field(0, ge=0, le=200)
+    pause_ms: int = Field(0, ge=0, le=5000)
     first: int = Field(120, ge=16, le=2000)
     target: int = Field(240, ge=16, le=2000)
     sentences: int = Field(2, ge=1, le=3)

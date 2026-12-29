@@ -44,7 +44,7 @@ class SentenceChunker:
         self.pending = ""
         self.initial = True
 
-    def _boundary(self, final):
+    def _boundary(self, final, pause=False):
         text = self.pending
         cfg = self.options
         target = cfg.first if self.initial else cfg.target
@@ -52,10 +52,17 @@ class SentenceChunker:
             if len(text) > cfg.maximum:
                 raise ValueError("marked segment exceeds chunk maximum")
             return len(text) if final else 0
+        cap = cfg.first_words if self.initial else cfg.later_words
+        limit = None
+        if cap:
+            for index, match in enumerate(re.finditer(r"\S+", text)):
+                if index == cap:
+                    limit = match.start()
+                    break
         fences = []
         for mark in STOP.finditer(text):
             end = mark.end()
-            if end > cfg.maximum:
+            if end > cfg.maximum or (limit is not None and end > limit):
                 break
             tail = text[end:]
             if not final and not tail.strip():
@@ -86,7 +93,17 @@ class SentenceChunker:
                 continue
             if len(fences) >= cfg.sentences or end >= target:
                 return end
-        if fences and len(text) >= target:
+        if limit is not None and limit <= cfg.maximum:
+            if fences:
+                return fences[-1]
+            # Prefer later clause ends over arbitrary word breaks.
+            clauses = [
+                m.end()
+                for m in re.finditer(r"[,;:—]\s+", text[:limit])
+                if len(text[: m.end()].split()) * 2 >= cap
+            ]
+            return clauses[-1] if clauses else limit
+        if fences and (pause or len(text) >= target):
             return fences[-1]
         if len(text) > cfg.maximum:
             # At the hard bound prefer clauses, then spaces. Never split a word.
@@ -115,6 +132,18 @@ class SentenceChunker:
             raise ValueError("oversized text delta")
         self.pending = (self.pending + delta).lstrip()
         return self._drain(False)
+
+    def on_pause(self):
+        """Release at most one complete sentence group with actual lookahead."""
+        end = self._boundary(False, pause=True)
+        if not end:
+            return []
+        value = self.pending[:end].strip()
+        self.pending = self.pending[end:].lstrip()
+        if not any(c.isalnum() for c in value):
+            return []
+        self.initial = False
+        return [value]
 
     def flush(self):
         return self._drain(True)
@@ -171,10 +200,21 @@ class Normalizer:
             text = self.before(text)
         if self.abbreviations:
             text = self.abbreviations.sub(lambda m: self.profile.abbreviations[m[0]], text)
-        if self.cfg.numbers_ru or self.profile.dates_ru:
+        if (
+            self.cfg.numbers_ru
+            or self.profile.dates_ru
+            or self.profile.clock_ru
+            or self.profile.units_ru
+        ):
             from .numbers_ru import expand
 
-            text = expand(text, dates=self.profile.dates_ru, numbers=self.cfg.numbers_ru)
+            text = expand(
+                text,
+                dates=self.profile.dates_ru,
+                numbers=self.cfg.numbers_ru,
+                units=self.profile.units_ru,
+                clock=self.profile.clock_ru,
+            )
         if len(text) > 16384:
             raise ValueError("expanded text exceeds budget")
         replacements = {}

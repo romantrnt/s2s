@@ -128,8 +128,11 @@ s2s -c examples/shtorm.toml say "Молоко." -o ru.wav</code></pre>
 s2s -c examples/stress.toml --stress-strategy balanced --metrics normalize "Дверной замок и каталог."</code></pre>
 <p><a href="https://github.com/romantrnt/s2s/blob/main/docs/voice.md#russian-stress">Model setup, conversion, confidence thresholds and CPU measurements</a> · <a href="https://github.com/romantrnt/s2s/blob/main/examples/stress.toml">Example dictionary and homographs</a></p>
 <p>The Russian checkpoint includes stress support. Mark the vowel with a preceding <code>+</code> in <code>speech.lexicon</code>. Optional RUAccent 2.0.0 expects the local <a href="https://huggingface.co/ruaccent/accentuator-v2">small tier directory tree</a> at <code>speech.accent_dir</code>. Numbers use num2words for simple values. Check homographs, dates and abbreviations for your domain.</p>
+<h3 id="workers">Keeping models warm</h3>
+<p>The default synthesis thread already reuses models. Set <code>speech.resident = true</code> to run inference in a separate process. The <a href="https://github.com/romantrnt/s2s/blob/main/examples/resident.toml">Piper example</a> uses Denis from the CPU guide. One warmup and five calls reused a single process. Median time to first PCM after warmup was 63 ms on one CPU.</p>
+<p><a href="https://github.com/romantrnt/s2s/blob/main/docs/workers.md">Worker limits, callback playback and Russian counted nouns</a></p>
 <h3 id="conversion">RVC v2 · experimental</h3>
-<p>Conversion groups native PCM by text chunk and starts an isolated worker for each group. This adds cold start latency. Use a separate Python 3.10 environment for the older fairseq and NumPy dependencies. The following is an installation starting point for Linux with a compiler and FFmpeg. Check the <a href="https://github.com/daswer123/rvc-python">upstream instructions</a> for your Torch build.</p>
+<p>Conversion groups native PCM by text chunk. By default each group starts a process. Set <code>rvc.resident = true</code> to reuse the interpreter and model. This protocol has synthetic tests only. Use a separate Python 3.10 environment for the older fairseq and NumPy dependencies. The following is an installation starting point for Linux with a compiler and FFmpeg. Check the <a href="https://github.com/daswer123/rvc-python">upstream instructions</a> for your Torch build.</p>
 <pre tabindex="0"><code>python3.10 -m venv .venv-rvc
 .venv-rvc/bin/python -m pip install 'pip&lt;24.1' 'setuptools&lt;70' wheel
 .venv-rvc/bin/python -m pip install 'torch==2.1.1' 'torchaudio==2.1.1' 'rvc-python==0.1.5'
@@ -140,6 +143,7 @@ S2S_RVC=0 s2s -c examples/shtorm-rvc.toml say "Да." -o base.wav</code></pre>
 <p>On failure the turn stops unless you explicitly permit revealing the base voice with <code>rvc.fallback = true</code>. Check for a <code>conversion_fallback</code> event. The worker uses temporary WAV files of generated speech. No independent proof of retrieval or speaker similarity is provided.</p>
 </section>
 <section id="live"><h2>Microphone &amp; devices</h2>
+<p>For irregular synthesis, enable prefill in Output. The callback trades startup delay for protection against gaps. Blocking output remains the default. <a href="https://github.com/romantrnt/s2s/blob/main/docs/workers.md#callback-playback">Compare simulated arrivals and refill policies</a>.</p>
 <pre tabindex="0"><code>python -m pip install '.[demo,live]'
 s2s devices
 s2s -c examples/live.toml listen

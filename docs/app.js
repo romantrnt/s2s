@@ -276,7 +276,12 @@ stage(
       ) +
         device("shtormGPU", true) +
         toggle("numbers", "Expand Russian numbers") +
-        toggle("units", "Read metric units and clock times"),
+        toggle("units", "Read metric units and clock times") +
+        toggle("counted", "Inflect Russian counts with common nouns"),
+    ) +
+    toggle("residentVoice", "Isolate and reuse a synthesis process") +
+    group("workerSettings",
+      number("voiceTimeout", "Worker timeout, s", 90, 1, 600),
     ),
   'Paths are relative to your working directory. <a href="#engines">Install voices and models</a>',
 );
@@ -301,7 +306,8 @@ stage(
         ) +
         field("index", "Retrieval index (optional)", "models/voice.index") +
         number("pitch", "Pitch shift, semitones", 0, -24, 24) +
-        device("rvcGPU"),
+        device("rvcGPU") +
+        toggle("residentRvc", "Reuse the conversion process"),
     ),
   'Experimental. Only use authorized voices. Override this choice with <code>S2S_RVC=1</code> or <code>S2S_RVC=0</code>. <a href="#conversion">Worker setup</a>',
 );
@@ -323,7 +329,11 @@ stage(
         "Output device",
         "",
         "placeholder='System default'",
-      ),
+      ) +
+      toggle("buffered", "Prefill a callback buffer") +
+      group("prefillFields",
+        number("prefill", "Start and refill target, ms", 80, 10, 480) +
+        number("lowWater", "Refill below, ms", 0, 0, 479)),
     ),
   '<span id="destination"></span> The sample rate applies after conversion.',
 );
@@ -419,6 +429,8 @@ function update() {
     judgeFields: validation !== "off",
     rvcFields: rvc,
     speakerFields: mic,
+    prefillFields: mic && checked("buffered"),
+    workerSettings: checked("residentVoice"),
     espeakFields: engine === "espeak",
     piperFields: engine === "piper",
     voxFields: engine === "vox",
@@ -526,6 +538,10 @@ function update() {
     }
   }
   config.speech = { engine };
+  if (checked("residentVoice")) {
+    config.speech.resident = true;
+    config.speech.worker_timeout = +value("voiceTimeout");
+  }
   if (engine === "espeak") {
     config.speech.voice = value("accent");
     config.speech.speed = +value("speed");
@@ -536,6 +552,10 @@ function update() {
     if (engine === "shtorm" && checked("units")) {
       config.profile = { units_ru: true, clock_ru: true };
       extra.add("ru");
+    }
+    if (engine === "shtorm" && checked("counted")) {
+      config.profile = { ...config.profile, counted_ru: true };
+      extra.add("morphology");
     }
     if (engine === "shtorm" && checked("numbers")) {
       config.speech.numbers_ru = true;
@@ -555,10 +575,16 @@ function update() {
     }
   } else {
     config.rvc.device = checked("rvcGPU") ? "cuda:0" : "cpu:0";
+    if (checked("residentRvc")) config.rvc.resident = true;
     config.rvc.pitch = +value("pitch");
   }
 
   const audio = {};
+  el("lowWater").max = Math.max(0, +value("prefill") - 1);
+  if (mic && checked("buffered")) {
+    audio.prefill_ms = +value("prefill");
+    audio.low_water_ms = +value("lowWater");
+  }
   if (+value("pcmBlock")) audio.pcm_block_ms = +value("pcmBlock");
   if (checked("stateful")) audio.streaming_resample = true;
   if (+value("gain") !== 100) audio.gain = +value("gain") / 100;

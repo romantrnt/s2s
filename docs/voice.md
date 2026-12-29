@@ -123,6 +123,8 @@ Pass `before=` and `after=` callables to Normalizer, or supply your own `Runtime
 
 ## Capability inventory
 
+[Resident workers, callback playback and additional Russian inflection](workers.md) are individually opt-in.
+
 See [acceptance checks and signal diagnostics](acceptance.md) for the responsive preset, interruption confirmation, Russian time and unit rules, content-free measurements and repeatable audio comparisons.
 
 | Area | Implemented and configurable | Remaining boundary |
@@ -130,7 +132,7 @@ See [acceptance checks and signal diagnostics](acceptance.md) for the responsive
 | Input | Device name/index, channel, bounded capture backlog, gap reset, streaming resampling, pre-roll, onset/hold, silence and duration limit, optional Silero, RMS floor and adaptive `noise_ratio` | No neural denoiser, wake word or semantic endpoint predictor |
 | ASR | PocketSphinx, Faster Whisper, compatible API. Whisper exposes language, beam, `compute`, `cpu_threads` (0 lets backend choose), `device_index`, `previous_text`, `vad_filter` | GPU scheduling is explicit. Whisper prefix mode repeats decoding. API prefixes disabled |
 | Coordination | ASR, normalization and synthesis lanes, queue limits, deadlines, async cancellation, warmup, event timing and validator hooks | No cross-session scheduler, speculative speech or automatic GPU migration |
-| Speech | eSpeak, Piper length scale and speaker ID, VoxCPM2/Shtorm steps, guidance and initial/subsequent buffering. RVC on complete phrases in a separate interpreter | New controls tested structurally. See [existing neural evidence](../README.md). No new GPU, Vox, Shtorm or RVC weight test. No resident conversion daemon |
+| Speech | eSpeak, Piper length scale and speaker ID, VoxCPM2/Shtorm steps, guidance and initial/subsequent buffering. RVC on complete phrases in a separate interpreter | New controls tested structurally. See [existing neural evidence](../README.md). No new GPU, Vox, Shtorm or RVC weight test. Optional resident TTS and RVC children. Real Piper CPU, synthetic RVC transport |
 | Playback | `gain`, `attack_ms`, `release_ms`, `silence_ms`, optional `target_rms_db` with peak guard. Output underruns invalidate the echo reference. `restart_limit` bounds stream reopen attempts | RMS leveling is block based. No LUFS metering, host watchdog, or replay of interrupted audio |
 | Echo | Experimental `audio.echo = "speex"` uses system libspeexdsp, 16 kHz input and output, 20 ms frames, 100 ms tail, `echo_delay_ms`, ADC timestamps and estimated DAC time. Invalid playback alignment drops capture | Shared device clock required. Synthetic DSP test only. Use headphones and verify locally |
 | Reuse | `stress.cache` bounds phrase entries. `tts_cache_seconds` and `tts_cache_items` bound complete generated phrases before conversion. Both off by default | Enabling retains text or generated audio in memory. Scope a runtime to one user and fixed settings |

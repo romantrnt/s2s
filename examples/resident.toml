@@ -1,0 +1,25 @@
+# Uses the same local checkpoint as examples/neural.toml.
+[speech]
+engine = "piper"
+model = "models/piper/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx"
+resident = true
+worker_timeout = 90
+startup_timeout = 120
+
+[chunks]
+sentences = 1
+merge_opener = false
+
+[audio]
+pcm_block_ms = 40
+prefill_ms = 80
+buffer_ms = 480
+low_water_ms = 10
+underrun = "refill"
+
+[rvc]
+enabled = false
+resident = true
+python = ".venv-rvc/bin/python"
+model = "models/voice.pth"
+index = ""

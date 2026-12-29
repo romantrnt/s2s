@@ -182,6 +182,7 @@ class Normalizer:
         self.before = before
         self.after = after
         self.accent = None
+        self.counted = None
         if cfg.accent_dir and stress and stress.mode != "off":
             raise ValueError("select one accent configuration")
         self.engine = StressEngine(stress or Stress(), providers=providers)
@@ -200,6 +201,12 @@ class Normalizer:
             text = self.before(text)
         if self.abbreviations:
             text = self.abbreviations.sub(lambda m: self.profile.abbreviations[m[0]], text)
+        if self.profile.counted_ru:
+            from .morphology import CountedNouns
+
+            if self.counted is None:
+                self.counted = CountedNouns()
+            text = self.counted.expand(text, self.exceptions)
         if (
             self.cfg.numbers_ru
             or self.profile.dates_ru

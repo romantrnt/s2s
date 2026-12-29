@@ -16,13 +16,15 @@ s2s inspect output.wav
 
 ## What changes a turn
 
+See [process and playback measurements](workers.md) for worker reuse, failure recovery, callback prefill and Russian counts. The callback tests use simulated arrivals and a fake host stream.
+
 | Stage | Behavior and evidence | Boundaries |
 | --- | --- | --- |
 | Recognition | Local PocketSphinx incremental decoder and WAV round trip run in CI. [Neural example](../examples/neural.py) exercises Faster Whisper and Piper with supplied models | The additional Whisper score calculation has synthetic metadata tests. No new GPU or remote service measurement |
 | Endpoint | 16 kHz windows of 512 samples, bounded pre-roll, noise floor, separate onset and hold, confirmation and forced end. Synthetic tests span quiet gaps and playback | No semantic turn detector. Device selection, echo and interruption need local hardware validation |
 | Text | Decimal and abbreviation lookahead, natural stops, opener grouping, word caps, pause handling, validated output | A long token can fail the character bound. Markup is buffered within the limit. Word caps count whitespace-delimited tokens |
 | Preparation | Independent text lane, dictionaries, [paired stress with actual CPU models](voice.md#measurements), explicit Russian number, date, time and unit rules | No universal morphology, arbitrary equations, voice-specific vocabulary or automatic language detection |
-| Synthesis | Local model reuse, streaming adapters, opt-in complete phrase cache, optional RVC and fallback before delivery | VoxCPM2 and Shtorm use adapter tests. RVC has process and routing checks. No converted-voice listening test, permanent conversion server or bound on a native model's internal allocation |
+| Synthesis | Local model reuse, streaming adapters, opt-in complete phrase cache, optional RVC and fallback before delivery | VoxCPM2 and Shtorm use adapter tests. RVC has process and routing checks. Resident Piper CPU tested, RVC protocol tested with a synthetic converter. No real RVC listening test or bound on native allocations |
 | Concurrency | Serialized recognition and synthesis, parallel preparation, bounded text and PCM queues, output cancellation, warmup | Running native calls can finish after cancellation. No distributed scheduler, resource reservation or transparent GPU recovery |
 | Audio | Sample rate conversion with phrase-local filter state, level control, crossfade and release tests | Optional shared-clock SpeexDSP has synthetic coverage. No reference-device calibration, acoustic quality or loudness certification |
 | Recovery | Gap invalidation, stream reopen budget, queue backpressure, late-result suppression, timeout and cancellation tests | No host supervisor, cross-process restart journal or automatic replay |

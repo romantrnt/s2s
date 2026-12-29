@@ -133,6 +133,7 @@ class Profile(Settings):
     abbreviations: dict[Name, Name] = {}
     pronunciations: dict[Name, Name] = {}
     homographs: list[ContextRule] = Field(default_factory=list, max_length=256)
+    counted_ru: bool = False
     units_ru: bool = False
     clock_ru: bool = False
     dates_ru: bool = False
@@ -140,12 +141,27 @@ class Profile(Settings):
 
 
 class AudioOptions(Settings):
+    prefill_ms: int = Field(0, ge=0, le=2000)
+    low_water_ms: int = Field(0, ge=0, le=1999)
+    buffer_ms: int = Field(480, ge=20, le=2000)
+    underrun: Literal["refill", "continue", "abort"] = "refill"
     streaming_resample: bool = False
     pcm_block_ms: int = Field(0, ge=0, le=2000)
     overlap_ms: int = Field(0, ge=0, le=20)
 
     @model_validator(mode="after")
     def compatible_edges(self):
+        if self.prefill_ms and (
+            self.prefill_ms < 10
+            or self.prefill_ms > self.buffer_ms
+            or self.low_water_ms >= self.prefill_ms
+            or self.echo != "off"
+        ):
+            raise ValueError(
+                "require 10 <= prefill_ms <= buffer_ms, low_water_ms below prefill, echo off"
+            )
+        if self.low_water_ms and (not self.prefill_ms or self.underrun != "refill"):
+            raise ValueError("low watermark requires prefill with refill")
         if self.overlap_ms and (self.release_ms or self.silence_ms):
             raise ValueError("choose overlap or release/silence")
         return self
@@ -165,7 +181,13 @@ class AudioOptions(Settings):
     tts_cache_items: int = Field(8, ge=1, le=64)
 
 
-class Speech(Settings):
+class WorkerSettings(Settings):
+    resident: bool = False
+    startup_timeout: float = Field(120, ge=0.1, le=600)
+    worker_timeout: float = Field(90, ge=0.05, le=600)
+
+
+class Speech(WorkerSettings):
     engine: Literal["espeak", "piper", "vox", "shtorm"] = "espeak"
     model: str = ""
     device: Literal["cpu", "cuda"] = "cpu"
@@ -188,7 +210,7 @@ class Speech(Settings):
         return self
 
 
-class Conversion(Settings):
+class Conversion(WorkerSettings):
     enabled: bool = False
     python: Name = "models/rvc/bin/python"
     model: Name = "models/voice.pth"

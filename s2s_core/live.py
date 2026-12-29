@@ -13,6 +13,13 @@ from .audio import Endpoint, select
 
 @dataclass
 class DeviceStats:
+    callback_frames: int = 0
+    enqueued_frames: int = 0
+    discarded_frames: int = 0
+    starved_frames: int = 0
+    padding_frames: int = 0
+    starvations: int = 0
+    refills: int = 0
     first_write_ms: float | None = None
     max_write_gap_ms: float = 0.0
     failed_writes: int = 0
@@ -81,6 +88,9 @@ class Speaker:
                     self.echo.reset()
                 print("output underrun", file=sys.stderr)
 
+    async def finish(self):
+        await asyncio.to_thread(self.stream.stop)
+
     async def abort(self):
         self.stream.abort()
         if self.echo:
@@ -88,6 +98,14 @@ class Speaker:
 
     def close(self):
         self.stream.close()
+
+
+def speaker_for(sd, cfg, options, echo=None, stats=None):
+    if options.prefill_ms:
+        from .playback import BufferedSpeaker
+
+        return BufferedSpeaker(sd, cfg, options, stats or DeviceStats())
+    return Speaker(sd, cfg, echo, stats)
 
 
 async def live(runtime, once=False, *, stats=None):
@@ -132,7 +150,7 @@ async def _session(runtime, once, sd, options, echo, stats):
         return soxr.ResampleStream(cfg.input_rate, 16000, 1)
 
     convert = resampler()
-    speaker = None if once else Speaker(sd, cfg, echo, stats)
+    speaker = None if once else speaker_for(sd, cfg, options, echo, stats)
     preview = None
     task = None
 
@@ -146,7 +164,7 @@ async def _session(runtime, once, sd, options, echo, stats):
         try:
             speaker.begin_turn()
             await runtime.run(audio, speaker)
-            await asyncio.to_thread(speaker.stream.stop)
+            await speaker.finish()
         except (OSError, sd.PortAudioError):
             raise
         except Exception as exc:

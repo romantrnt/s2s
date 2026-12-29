@@ -108,9 +108,9 @@ async def execute(args):
         elif cmd == "interactive":
             import sounddevice as sd
 
-            from .live import Speaker
+            from .live import speaker_for
 
-            speaker = Speaker(sd, cfg.capture)
+            speaker = speaker_for(sd, cfg.capture, cfg.audio)
             try:
                 while True:
                     try:
@@ -121,7 +121,7 @@ async def execute(args):
                         break
                     speaker.begin_turn()
                     await runtime.run(text, speaker, direct=True)
-                    speaker.stream.stop()
+                    await speaker.finish()
             finally:
                 speaker.close()
             return

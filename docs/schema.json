@@ -3,6 +3,37 @@
     "AudioOptions": {
       "additionalProperties": false,
       "properties": {
+        "prefill_ms": {
+          "default": 0,
+          "maximum": 2000,
+          "minimum": 0,
+          "title": "Prefill Ms",
+          "type": "integer"
+        },
+        "low_water_ms": {
+          "default": 0,
+          "maximum": 1999,
+          "minimum": 0,
+          "title": "Low Water Ms",
+          "type": "integer"
+        },
+        "buffer_ms": {
+          "default": 480,
+          "maximum": 2000,
+          "minimum": 20,
+          "title": "Buffer Ms",
+          "type": "integer"
+        },
+        "underrun": {
+          "default": "refill",
+          "enum": [
+            "refill",
+            "continue",
+            "abort"
+          ],
+          "title": "Underrun",
+          "type": "string"
+        },
         "streaming_resample": {
           "default": false,
           "title": "Streaming Resample",
@@ -386,6 +417,25 @@
     "Conversion": {
       "additionalProperties": false,
       "properties": {
+        "resident": {
+          "default": false,
+          "title": "Resident",
+          "type": "boolean"
+        },
+        "startup_timeout": {
+          "default": 120,
+          "maximum": 600,
+          "minimum": 0.1,
+          "title": "Startup Timeout",
+          "type": "number"
+        },
+        "worker_timeout": {
+          "default": 90,
+          "maximum": 600,
+          "minimum": 0.05,
+          "title": "Worker Timeout",
+          "type": "number"
+        },
         "enabled": {
           "default": false,
           "title": "Enabled",
@@ -478,6 +528,11 @@
           "maxItems": 256,
           "title": "Homographs",
           "type": "array"
+        },
+        "counted_ru": {
+          "default": false,
+          "title": "Counted Ru",
+          "type": "boolean"
         },
         "units_ru": {
           "default": false,
@@ -648,6 +703,25 @@
     "Speech": {
       "additionalProperties": false,
       "properties": {
+        "resident": {
+          "default": false,
+          "title": "Resident",
+          "type": "boolean"
+        },
+        "startup_timeout": {
+          "default": 120,
+          "maximum": 600,
+          "minimum": 0.1,
+          "title": "Startup Timeout",
+          "type": "number"
+        },
+        "worker_timeout": {
+          "default": 90,
+          "maximum": 600,
+          "minimum": 0.05,
+          "title": "Worker Timeout",
+          "type": "number"
+        },
         "engine": {
           "default": "espeak",
           "enum": [
@@ -919,6 +993,9 @@
     "speech": {
       "$ref": "#/$defs/Speech",
       "default": {
+        "resident": false,
+        "startup_timeout": 120.0,
+        "worker_timeout": 90.0,
         "engine": "espeak",
         "model": "",
         "device": "cpu",
@@ -958,6 +1035,7 @@
         "abbreviations": {},
         "pronunciations": {},
         "homographs": [],
+        "counted_ru": false,
         "units_ru": false,
         "clock_ru": false,
         "dates_ru": false,
@@ -967,6 +1045,10 @@
     "audio": {
       "$ref": "#/$defs/AudioOptions",
       "default": {
+        "prefill_ms": 0,
+        "low_water_ms": 0,
+        "buffer_ms": 480,
+        "underrun": "refill",
         "streaming_resample": false,
         "pcm_block_ms": 0,
         "overlap_ms": 0,
@@ -988,6 +1070,9 @@
     "rvc": {
       "$ref": "#/$defs/Conversion",
       "default": {
+        "resident": false,
+        "startup_timeout": 120.0,
+        "worker_timeout": 90.0,
         "enabled": false,
         "python": "models/rvc/bin/python",
         "model": "models/voice.pth",

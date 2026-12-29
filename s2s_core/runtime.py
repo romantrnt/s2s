@@ -108,7 +108,18 @@ class Runtime:
         self.api = ServiceClient(c.service)
         self.recognizer = recognizer or Recognizer(c.asr)
         self.chat = chat or (self.api.complete if c.service.chat else None)
-        self.voice = voice or Synthesizer(c.speech)
+        from .resident import Resident
+
+        self.speech_worker = (
+            Resident(c.speech, "speech") if voice is None and c.speech.resident else None
+        )
+        self.rvc_worker = (
+            Resident(c.rvc, "rvc")
+            if c.rvc.enabled and c.rvc.resident and converter is convert
+            else None
+        )
+        self.workers = [w for w in (self.speech_worker, self.rvc_worker) if w is not None]
+        self.voice = voice or self.speech_worker or Synthesizer(c.speech)
         self.validator = validator or self.api.approve
         self.normalize = normalize or Normalizer(c.speech, c.profile, c.stress)
         self.owns_normalizer = normalize is None
@@ -116,7 +127,7 @@ class Runtime:
         self.partial_transcript = partial_transcript
         self.cache = VoiceCache(self.voice, c.audio)
         self.text_lane = ThreadPoolExecutor(1, thread_name_prefix="s2s-text")
-        self.converter = converter
+        self.converter = self.rvc_worker.convert if self.rvc_worker else converter
         self.observe = observe or (lambda event: None)
         self.generation = 0
         self.active = None
@@ -132,9 +143,12 @@ class Runtime:
         self.cancel()
         if self.owns_normalizer:
             self.normalize.close()
+        for worker in self.workers:
+            worker.close()
         self.cache.blocks.clear()
         for lane in (self.lane, self.asr_lane, self.text_lane):
-            lane.shutdown(wait=False, cancel_futures=True)
+            # Allow same-lane generator finalizers submitted during cancellation to run.
+            lane.shutdown(wait=False, cancel_futures=lane is not self.lane)
 
     def __enter__(self):
         return self
@@ -244,21 +258,42 @@ class Runtime:
                 await stream.aclose()
 
     async def warmup(self, text="Ready", *, recognition=False):
-        # Direct synthesis only. No microphone, network validator or speaker.
+        # Prime synthesis and optional resident conversion without device access.
         loop = asyncio.get_running_loop()
 
         def load():
             if self.owns_normalizer:
                 self.normalize.engine.warmup()
-            for _ in self.cache.render(self.normalize(text)):
-                pass
+            blocks = []
+            duration = 0.0
+            prepared = self.normalize(text)
+            if not prepared or len(prepared) > 4096:
+                raise ValueError("empty or oversized warmup")
+            for block in self.cache.render(prepared):
+                duration += len(block.samples) / block.rate
+                if duration > 90:
+                    raise ValueError("warmup exceeds 90 seconds")
+                if self.rvc_worker:
+                    blocks.append(block)
+            if blocks:
+                rate = blocks[0].rate
+                self.converter(
+                    PCM(np.concatenate([b.at(rate).samples for b in blocks]), rate),
+                    self.config.rvc,
+                )
 
         if recognition and self.config.asr.engine == "api":
             raise ValueError("remote ASR warmup is disabled")
         work = [loop.run_in_executor(self.lane, load)]
         if recognition:
             work.append(self.transcribe(PCM(np.zeros(16000, np.float32), 16000)))
-        await asyncio.gather(*work)
+        try:
+            async with asyncio.timeout(self.config.deadline):
+                await asyncio.gather(*work)
+        except BaseException:
+            for worker in self.workers:
+                worker.cancel()
+            raise
 
     async def render(self, source, **kwargs) -> PCM:
         sink = Memory()
@@ -459,6 +494,8 @@ class Runtime:
                         raise group.exceptions[0] from group
                 emit("complete")
             except BaseException as exc:
+                for worker in self.workers:
+                    worker.cancel()
                 await sink.abort()
                 emit("cancelled" if isinstance(exc, asyncio.CancelledError) else "failed")
                 raise

@@ -100,6 +100,8 @@ For Russian stress, [compare all five CPU modes](docs/voice.md#measurements) or 
 
 ## Measure and extend
 
+[Keep models warm and tune playback](docs/workers.md) with an [isolated Piper process](examples/resident.toml), optional resident conversion, callback buffer controls and Russian noun inflection. Piper was tested with Denis on CPU. RVC transport uses a synthetic test fixture.
+
 [Runtime checks and tuning](docs/acceptance.md) cover interruption thresholds, word limits, resampling and queue budgets. Try `python -m examples.processing_bench` with synthetic signals or `s2s inspect output.wav` for signal statistics.
 
 Run `python examples/benchmark.py` for one cold and five warm synthetic turns. One Linux CPU run measured **406 ms cold and 166 ms warm median** from available input PCM to first output PCM, excluding hardware, chat and conversion. [Method and caveats](https://romantrnt.github.io/s2s/#timing).

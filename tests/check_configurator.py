@@ -71,10 +71,32 @@ def main():
         page.click("#step-input")
         page.check("[name=input][value=mic]")
         page.fill("#bargeWait", "320")
+        page.click("#step-output")
+        page.check("#buffered")
+        page.fill("#prefill", "60")
+        page.fill("#lowWater", "65")
+        assert page.is_disabled("#save")
+        page.fill("#lowWater", "10")
+        page.click("#step-rvc")
+        page.check("#rvc")
+        page.check("#residentRvc")
         page.click("#step-voice")
         page.check("[name=voice][value=shtorm]")
         page.check("#units")
+        page.check("#residentVoice")
+        page.fill("#voiceTimeout", "73")
+        page.check("#counted")
         current = Config.model_validate(tomllib.loads(page.inner_text("#toml")))
+        assert (
+            current.profile.counted_ru
+            and current.speech.resident
+            and current.speech.worker_timeout == 73
+        )
+        assert (
+            current.rvc.resident
+            and current.audio.prefill_ms == 60
+            and current.audio.low_water_ms == 10
+        )
         assert current.profile.clock_ru and current.profile.units_ru
         assert current.capture.barge_confirm_ms == 320
         assert current.audio.streaming_resample and current.audio.pcm_block_ms == 50

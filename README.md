@@ -12,7 +12,7 @@ Compose speech recognition, optional chat, reply validation and speech synthesis
 
 [**Documentation**](https://romantrnt.github.io/s2s/) · [Build a config](https://romantrnt.github.io/s2s/#configure) · [Complete runtime guide](reference/RUNTIME-GUIDE.md)
 
-<a name="your-first-speech-turn"></a>
+<a id="your-first-speech-turn"></a>
 
 ## Run one local speech turn
 
@@ -35,7 +35,7 @@ s2s --metrics file welcome.wav -o out.wav
 
 With the default demo configuration, eSpeak says “two three”, PocketSphinx transcribes it, then eSpeak speaks the transcript into `reply.wav`: mono PCM at **24 kHz**. It needs no microphone or API key and runs offline after installation. The compact English recognizer can mishear synthetic voices; this is an audio-path demonstration, not an accuracy benchmark.
 
-<a name="first-sample"></a>
+<a id="first-sample"></a>
 
 ## Follow the first sample
 
@@ -56,7 +56,7 @@ Recognition, chat and synthesis are separate choices. Typed text can bypass reco
 
 Validation can check a whole reply or individual chunks. Audio already played cannot be recalled. [Policy example](examples/policy.py) · [streaming loopback without devices](examples/loopback.py) · [cancellation and buffering](docs/acceptance.md).
 
-<a name="compose-a-turn"></a>
+<a id="compose-a-turn"></a>
 
 ## Use the same runtime from Python
 
@@ -74,7 +74,7 @@ asyncio.run(main())
 
 This speaks typed text with the installed defaults and returns audio, without ASR or chat. Use `python -m examples.loopback` for synthetic PCM → incremental recognition → output, without opening capture devices. [Python API](https://romantrnt.github.io/s2s/#api).
 
-<a name="choose-a-voice"></a>
+<a id="choose-a-voice"></a>
 
 ## Change a stage deliberately
 
@@ -89,7 +89,7 @@ The [configuration lab](https://romantrnt.github.io/s2s/#configure) produces `lo
 
 Optional adapters are not a claim that every neural combination, converted voice, microphone or GPU route has been validated. [Required assets and terms](https://romantrnt.github.io/s2s/#engines) · [ownership notice](NOTICE.md).
 
-<a name="measure-and-extend"></a>
+<a id="measure-and-extend"></a>
 
 ## Measure the path you actually run
 
@@ -102,7 +102,7 @@ Run `python examples/benchmark.py` for the synthetic method. For a real configur
 - [Runtime acceptance](docs/acceptance.md): interruption, resampling, limits and queue behaviour.
 - [Full runtime guide](reference/RUNTIME-GUIDE.md): every original command, adapter table and extension path.
 
-<a name="walkthrough"></a>
+<a id="walkthrough"></a>
 
 ## Watch the walkthrough
 
@@ -116,10 +116,7 @@ First Sample · 3:50 · synthetic voices. Follow a spoken question to the first 
 
 Public visibility does not grant an open-source redistribution license. No model weights or voice recordings are included in the source tree.
 
-<details>
-<summary>Complete reference index</summary>
+## Complete reference index
 
-<a name="try-a-neural-speech-turn"></a>
+<a id="try-a-neural-speech-turn"></a>
 [Try a neural speech turn](reference/RUNTIME-GUIDE.md#try-a-neural-speech-turn)
-
-</details>

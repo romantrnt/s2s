@@ -12,7 +12,7 @@
 
 [**文档**](https://romantrnt.github.io/s2s/) · [生成配置](https://romantrnt.github.io/s2s/#configure) · [完整运行时指南](reference/RUNTIME-GUIDE.zh-CN.md)
 
-<a name="your-first-speech-turn"></a>
+<a id="your-first-speech-turn"></a>
 
 ## 完成第一次语音处理
 
@@ -35,7 +35,7 @@ s2s --metrics file welcome.wav -o out.wav
 
 默认演示配置中，eSpeak 说出“two three”，PocketSphinx 转录，再由 eSpeak 将转录结果写入 `reply.wav`：**24 kHz** 单声道 PCM。无需麦克风或 API 密钥，安装完成后可离线运行。小型英语识别器可能听错合成语音；这是音频路径演示，不是识别准确率基准。
 
-<a name="first-sample"></a>
+<a id="first-sample"></a>
 
 ## 追踪回复的第一个采样点
 
@@ -56,7 +56,7 @@ flowchart LR
 
 验证可针对整段回复或每个分块；已经播放的音频无法收回。[策略示例](examples/policy.py) · [无设备流式回环](examples/loopback.py) · [取消与缓冲](docs/acceptance.md)。
 
-<a name="compose-a-turn"></a>
+<a id="compose-a-turn"></a>
 
 ## 从 Python 使用同一运行时
 
@@ -74,7 +74,7 @@ asyncio.run(main())
 
 下面使用已安装的默认引擎朗读输入文本并返回音频，不经过 ASR 或对话。`python -m examples.loopback` 展示合成 PCM → 增量识别 → 输出，不打开捕获设备。[Python API](https://romantrnt.github.io/s2s/#api)。
 
-<a name="choose-a-voice"></a>
+<a id="choose-a-voice"></a>
 
 ## 明确替换一个阶段
 
@@ -89,7 +89,7 @@ asyncio.run(main())
 
 提供适配器不等于验证了每种模型组合、转换声音、麦克风或 GPU 路径。[所需文件与条款](https://romantrnt.github.io/s2s/#engines) · [权利与依赖说明](NOTICE.md)。
 
-<a name="measure-and-extend"></a>
+<a id="measure-and-extend"></a>
 
 ## 测量实际运行的路径
 
@@ -102,7 +102,7 @@ asyncio.run(main())
 - [运行时验收](docs/acceptance.md)：打断、重采样、限制与队列行为。
 - [完整运行时指南](reference/RUNTIME-GUIDE.zh-CN.md)：保留原有全部命令、适配器表与扩展路径。
 
-<a name="walkthrough"></a>
+<a id="walkthrough"></a>
 
 ## 观看流程讲解
 
@@ -116,22 +116,19 @@ asyncio.run(main())
 
 公开可见不代表授予开源再分发许可。源码树不含模型权重或声音录音。
 
-<details>
-<summary>完整参考目录</summary>
+## 完整参考目录
 
-<a name="第一次语音交互"></a>
+<a id="第一次语音交互"></a>
 [第一次语音交互](reference/RUNTIME-GUIDE.zh-CN.md#第一次语音交互)
 
-<a name="一轮对话的处理流程"></a>
+<a id="一轮对话的处理流程"></a>
 [一轮对话的处理流程](reference/RUNTIME-GUIDE.zh-CN.md#一轮对话的处理流程)
 
-<a name="选择声音"></a>
+<a id="选择声音"></a>
 [选择声音](reference/RUNTIME-GUIDE.zh-CN.md#选择声音)
 
-<a name="用神经网络完成一轮语音交互"></a>
+<a id="用神经网络完成一轮语音交互"></a>
 [用神经网络完成一轮语音交互](reference/RUNTIME-GUIDE.zh-CN.md#用神经网络完成一轮语音交互)
 
-<a name="测量与扩展"></a>
+<a id="测量与扩展"></a>
 [测量与扩展](reference/RUNTIME-GUIDE.zh-CN.md#测量与扩展)
-
-</details>

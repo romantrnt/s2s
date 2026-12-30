@@ -1,0 +1,50 @@
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; background: white; color: #192d3e; font: 16px/1.45 system-ui,-apple-system,sans-serif }
+header { border-bottom: 1px solid #dfe4e8 }
+nav, .brand, #tools, button { display: flex; align-items: center }
+nav { max-width: 1180px; min-height: 58px; margin: auto; padding: 0 40px; gap: 24px }
+h1 { color: #516373; font-size: 15px; font-weight: 500; margin: 0 }
+a { color: #165c88; text-decoration: none; text-underline-offset: 3px }
+a:hover { text-decoration: underline }
+.brand { color: #192d3e; gap: 12px; font-size: 23px; font-weight: 750; letter-spacing: -1px }
+main { margin: 22px auto; width: min(1100px, calc(100vw - 80px), max(560px, (100dvh - 192px) * 16 / 9)) }
+#screen { background: #101113; color: white }
+video { display: block; width: 100%; aspect-ratio: 16/9 }
+video::cue { font: 94% system-ui, sans-serif; color: #fff; background: rgb(10 13 15 / 86%) }
+button { border: 0; color: inherit; background: none; padding: 0 12px; min-height: 42px;
+  gap: 8px; justify-content: center; font: inherit; border-radius: 9px; cursor: pointer; touch-action: manipulation }
+button:hover { background: #edf1f5 }
+:focus-visible { outline: 3px solid #2987c8; outline-offset: 2px }
+#language { margin-left: auto; min-width: 48px }
+#flags { display: block; position: relative; perspective: 165px; width: 30px; height: 20px }
+.flag { border-radius: 4px; position: absolute; inset: 0; box-shadow: 0 0 0 1px #17263821; visibility: hidden; backface-visibility: hidden; width: 100%; height: 100% }
+.flag.active { visibility: visible }
+#tools { margin-top: 8px; gap: 10px; font-size: 15px; font-weight: 570; flex-wrap: wrap }
+#sound { background: #192d3e; color: white }
+#sound:hover { background: #244860 }
+#cc:first-child, #sound[hidden] + #cc { margin-left: -10px }
+#cc[aria-pressed="true"] svg { color: #ab440c }
+#download { margin-left: auto; padding: 10px 0 }
+p { margin: 6px 0; font-size: 13px; color: #516373 }
+#error { color: #ab440c }
+@media (max-width: 760px) {
+  nav { padding: 0 12px; gap: 12px }
+  .brand { gap: 5px; font-size: 20px }
+  h1 { font-size: 14px; text-wrap: balance }
+  main { width: 100%; margin-top: 12px }
+  #tools, p { margin-inline: 12px; font-size: 13px }
+  #tools { gap: 6px }
+  button { padding: 0 9px }
+}
+@media (max-width: 510px) {
+  #cc span { display: none }
+  #cc { min-width: 42px }
+  #tools { font-size: 12px }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  header { border: none }
+  nav { min-height: 44px }
+  main { margin: auto; width: min(100%, (100dvh - 96px) * 16 / 9) }
+  #tools { margin-top: 3px }
+}

@@ -1,0 +1,259 @@
+WEBVTT
+
+00:00:00.321 --> 00:00:01.843
+What time is the next train?
+
+00:00:02.114 --> 00:00:04.114
+Listen for the first word of the answer.
+
+00:00:04.300 --> 00:00:05.814
+The next train leaves at six.
+
+00:00:06.107 --> 00:00:08.879
+What has to happen before that
+word can reach the speaker?
+
+00:00:09.179 --> 00:00:13.593
+We’ll follow a single turn through S2S,
+a speech pipeline built in Python.
+
+00:00:14.871 --> 00:00:16.900
+You can enter the pipeline
+at three different points.
+
+00:00:17.486 --> 00:00:19.343
+Open a microphone, or pass in a recording.
+
+00:00:20.443 --> 00:00:22.329
+If you already have the text,
+skip recognition.
+
+00:00:23.286 --> 00:00:26.364
+For this question, let's replay
+the audio one window at a time.
+
+00:00:28.364 --> 00:00:31.050
+Each slice holds thirty-two
+milliseconds of sound.
+
+00:00:31.186 --> 00:00:34.429
+See that first peak? It's a candidate,
+until enough speech builds up.
+
+00:00:34.593 --> 00:00:38.457
+The threshold drops, so a quieter
+syllable can keep the turn alive.
+
+00:00:38.643 --> 00:00:42.943
+And a short history of earlier samples saves
+the start of the word, even before we commit.
+
+00:00:43.750 --> 00:00:46.914
+Watch the transcript change as
+the recognizer gets more of the question.
+
+00:00:47.129 --> 00:00:49.843
+We're running Whisper again on
+each longer stretch of audio.
+
+00:00:50.857 --> 00:00:54.029
+Even the punctuation changes.
+That's why these words are provisional.
+
+00:00:54.200 --> 00:00:56.971
+A gap at the end closes the turn.
+Now we can answer.
+
+00:00:57.736 --> 00:01:00.843
+You could send this question to a language
+model, or plug in your own service.
+
+00:01:01.229 --> 00:01:05.193
+Here, a tiny timetable example streams
+a fixed reply in uneven pieces.
+
+00:01:06.357 --> 00:01:07.593
+Look at the period after six.
+
+00:01:07.914 --> 00:01:10.293
+The next piece gives the splitter
+enough context to make the cut.
+
+00:01:11.143 --> 00:01:14.700
+With chunk validation, our policy
+checks that first sentence on its own.
+
+00:01:14.893 --> 00:01:19.086
+Once it passes, the voice can start while
+the second sentence is still coming in.
+
+00:01:19.300 --> 00:01:22.329
+Watch the text above the playhead,
+and listen to what reaches you first.
+
+00:01:22.957 --> 00:01:24.471
+The next train leaves at six.
+
+00:01:24.557 --> 00:01:25.693
+Head to platform three.
+
+00:01:26.543 --> 00:01:29.257
+There's a tradeoff.
+Once you hear a word, it's out.
+
+00:01:29.779 --> 00:01:33.614
+If your policy needs the whole reply,
+move that check ahead of the splitter.
+
+00:01:33.914 --> 00:01:36.986
+Now the same first sentence
+waits for the last one.
+
+00:01:37.257 --> 00:01:39.271
+Reject the reply, and nothing gets spoken.
+
+00:01:39.964 --> 00:01:42.900
+The words you write and the words
+you say can look quite different.
+
+00:01:43.136 --> 00:01:46.507
+Take a ticket count in Russian. Change
+the number, and the noun changes with it.
+
+00:01:47.143 --> 00:01:50.157
+A dictionary can also lock
+the stressed vowel in a name.
+
+00:01:50.357 --> 00:01:53.329
+That decision stays put,
+even when we bring in two more models.
+
+00:01:53.979 --> 00:01:57.193
+These two models work in parallel,
+each looking at the same phrase.
+
+00:01:57.321 --> 00:02:00.964
+They have to point to the same word,
+and the same vowel, for a match.
+
+00:02:01.179 --> 00:02:03.871
+If they disagree, the system
+leaves that word alone.
+
+00:02:04.100 --> 00:02:07.450
+On a set of ninety-six targets,
+the balanced policy marked eighty-six correctly.
+
+00:02:07.657 --> 00:02:10.307
+It skipped ten. None of the marks
+were wrong on that set.
+
+00:02:11.000 --> 00:02:14.729
+The voice in our example is Piper. You can swap
+the engine without changing the rest of the route.
+
+00:02:15.000 --> 00:02:18.057
+Some engines return a sentence.
+Others stream smaller pieces of audio.
+
+00:02:18.357 --> 00:02:22.000
+If you add voice conversion, the runtime
+collects the entire phrase first.
+
+00:02:22.171 --> 00:02:24.379
+That's one more boundary
+before you can hear it.
+
+00:02:25.214 --> 00:02:28.400
+Now slow it down. Two queues
+let three jobs overlap.
+
+00:02:28.636 --> 00:02:32.143
+One prepares text, one makes
+sound, and one delivers it.
+
+00:02:32.514 --> 00:02:36.129
+When the sink falls behind, the audio
+queue fills, and the producer waits.
+
+00:02:36.307 --> 00:02:38.236
+Free one slot, and the next block moves in.
+
+00:02:38.929 --> 00:02:41.936
+The speaker can't wait. Every ten
+milliseconds, it needs another slice.
+
+00:02:42.114 --> 00:02:45.657
+Run this simulation with a small head
+start, and a late block leaves a hole.
+
+00:02:45.850 --> 00:02:47.636
+The callback fills the missing
+time with silence.
+
+00:02:48.821 --> 00:02:51.150
+Now hold the same audio back until
+we've buffered a little more.
+
+00:02:52.350 --> 00:02:54.114
+We start later, but the gap disappears.
+
+00:02:54.686 --> 00:02:57.186
+What if you start speaking
+halfway through the answer?
+
+00:02:58.157 --> 00:03:01.564
+Once your voice clears the interruption
+gate, the current turn is cancelled.
+
+00:03:01.750 --> 00:03:04.529
+Playback stops, and the buffer
+drops the part you haven't heard.
+
+00:03:04.764 --> 00:03:07.436
+A model call may still finish.
+Its old audio stays out of the next turn.
+
+00:03:08.029 --> 00:03:10.921
+Loading a model for every
+question would cost us time.
+
+00:03:11.050 --> 00:03:14.529
+So we can warm up a worker once and
+keep it around for the next request.
+
+00:03:14.814 --> 00:03:18.979
+In this run, five more requests used the same
+process, with the phrase cache turned off.
+
+00:03:19.257 --> 00:03:22.300
+The median time to the first audio in memory
+was about sixty-three milliseconds.
+
+00:03:22.829 --> 00:03:26.093
+Try building a route from scratch.
+Start with text and choose a local voice.
+
+00:03:26.193 --> 00:03:29.150
+Turn on a check for each chunk.
+Then add a chat service.
+
+00:03:29.393 --> 00:03:32.836
+Switch to a microphone, and speech
+recognition comes back into the path.
+
+00:03:33.114 --> 00:03:35.686
+Every choice updates
+the configuration you can download.
+
+00:03:36.343 --> 00:03:39.357
+You can also bring your own recognizer,
+your own voice, or a different output.
+
+00:03:40.407 --> 00:03:43.186
+The useful part is knowing
+exactly when each piece can move.
+
+00:03:43.479 --> 00:03:46.607
+From the first hint of a question,
+to the first word you hear back.

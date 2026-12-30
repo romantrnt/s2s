@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="referrer" content="no-referrer">
+  <title>S2S · First Sample</title>
+  <link rel="icon" href="../mark.png">
+  <link rel="stylesheet" href="./watch.css">
+  <script defer src="./watch.js"></script>
+</head>
+<body>
+<header>
+  <nav>
+    <a class="brand" href="../"><img width="36" height="36" src="../mark.png" alt="">S2S</a>
+    <h1 id="title">First Sample</h1>
+    <button id="language" aria-label="English. Switch to Russian" aria-keyshortcuts="L">
+    <span id="flags" aria-hidden="true">
+    <svg viewBox="0 0 60 40" class="flag active"><rect width="60" height="40" fill="#012169"/><path d="M0 0L60 40M60 0L0 40" stroke="white" stroke-width="8"/><path d="M-1 1L29 21M61 39L31 19M1 41L31 21M59 -1L29 19" stroke="#c8102e" stroke-width="3"/><path d="M30 0V40M0 20H60" stroke="#fff" stroke-width="13"/><path d="M30 0V40M0 20H60" stroke="#c8102e" stroke-width="8"/></svg>
+    <svg viewBox="0 0 60 40" class="flag"><path fill="#fff" d="M0 0H60V40H0Z"/><path fill="#0039a6" d="M0 13.333H60V28H0Z"/><path fill="#d52b1e" d="M0 26.667H60V40H0Z"/></svg>
+    <svg viewBox="0 0 60 40" class="flag"><rect width="60" height="40" fill="#de2910"/><defs><path id="star" d="M0-6L1.35-1.85 5.71-1.85 2.18.708 3.53 4.854 0 2.29 -3.53 4.854 -2.18.708 -5.71-1.85 -1.35-1.85Z"/></defs><g fill="#ffde00"><use href="#star" transform="translate(10 10)"/><use href="#star" transform="translate(20 4) rotate(239) scale(.333)"/><use href="#star" transform="translate(24 8) rotate(262) scale(.333)"/><use href="#star" transform="translate(24 14) rotate(-74) scale(.333)"/><use href="#star" transform="translate(20 18) rotate(-51) scale(.333)"/></g></svg>
+    </span></button>
+  </nav>
+</header>
+<main>
+  <div id="screen">
+    <video id="movie" controls playsinline preload="metadata" aria-labelledby="title"></video>
+    <noscript><a href="S2S_EN_v3.mp4">English</a> · <a href="S2S_RU_v3-elevenlabs.io.mp4">Русский · elevenlabs.io</a> · <a href="S2S_ZH_v3.mp4">中文</a></noscript>
+  </div>
+  <div id="tools">
+    <button type="button" id="sound" hidden>
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" aria-hidden="true"><path d="M3 9H6L12 4V20L6 15H3Z M15 8Q19 12 15 16 M18 5Q25 12 18 19"/></svg>
+      <span></span>
+    </button>
+    <button type="button" id="cc" aria-keyshortcuts="C" aria-pressed="false">
+      <svg width="22" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="1.6" y="4.8" width="20.8" height="14.4" rx="2.5"/><path d="M10.8 10c-4.2-4.4-7.1 8 0 4M18.6 10c-4.2-4.4-7.1 8 0 4"/></svg>
+      <span></span>
+    </button>
+    <a id="download" href="https://github.com/romantrnt/s2s/releases/tag/first-sample-v3"></a>
+  </div>
+  <p id="note"></p>
+  <p id="error" role="alert" hidden></p>
+</main>
+</body>
+</html>

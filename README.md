@@ -10,9 +10,9 @@
 
 **Build a speech-to-speech pipeline in Python.** Transcribe a WAV, speak typed text, or connect microphone input to a streaming chat model. Keep the recognizer, replace the voice, and switch conversion on or off with one environment variable.
 
-[![Download the English film — First Sample](docs/film/first-sample-en.jpg)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_EN_v3.mp4)
+[![Watch in English — First Sample](docs/film/first-sample-en.jpg)](https://romantrnt.github.io/s2s/film/?lang=en)
 
-**[▶ First Sample](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_EN_v3.mp4)** · 3:50 · 1080p · MP4 · 65.7 MiB
+**[▶ First Sample](https://romantrnt.github.io/s2s/film/?lang=en)** · 3:50 · 1080p · [Download MP4 (65.7 MiB)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_EN_v3.mp4)
 
 Follow a spoken question from the microphone to the first sample of the reply. Synthetic voices. For noncommercial viewing only.
 

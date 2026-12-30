@@ -10,9 +10,9 @@
 
 **用 Python 搭建语音到语音的处理流程。** 可以转写 WAV 文件，把输入的文字读出来，也可以将麦克风接入流式对话模型。更换音色时可以保留原来的识别器，用一个环境变量就能开启或关闭声音转换。
 
-[![下载普通话版影片 — 第一个采样点](docs/film/first-sample-zh.jpg)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_ZH_v3.mp4)
+[![观看普通话版影片 — 第一个采样点](docs/film/first-sample-zh.jpg)](https://romantrnt.github.io/s2s/film/?lang=zh)
 
-**[▶ 第一个采样点](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_ZH_v3.mp4)** · 3:50 · 1080p · MP4 · 56.6 MiB
+**[▶ 第一个采样点](https://romantrnt.github.io/s2s/film/?lang=zh)** · 3:50 · 1080p · [下载 MP4 (56.6 MiB)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_ZH_v3.mp4)
 
 从麦克风收到问题，到扬声器播放回答的第一个采样点。普通话合成配音。仅限非商业观看。
 

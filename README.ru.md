@@ -10,9 +10,9 @@
 
 **Соберите речевой конвейер на Python.** Расшифруйте WAV, озвучьте текст или подключите микрофон к языковой модели с потоковым ответом. Можно сменить голос, сохранив распознаватель, и включать преобразование голоса одной переменной окружения.
 
-[![Скачать фильм на русском — Первый сэмпл · elevenlabs.io](docs/film/first-sample-ru.jpg)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_RU_v3-elevenlabs.io.mp4)
+[![Смотреть на русском — Первый сэмпл · elevenlabs.io](docs/film/first-sample-ru.jpg)](https://romantrnt.github.io/s2s/film/?lang=ru)
 
-**[▶ Первый сэмпл · elevenlabs.io](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_RU_v3-elevenlabs.io.mp4)** · 3:50 · 1080p · MP4 · 66,5 МиБ
+**[▶ Первый сэмпл · elevenlabs.io](https://romantrnt.github.io/s2s/film/?lang=ru)** · 3:50 · 1080p · [Скачать MP4 (66,5 МиБ)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_RU_v3-elevenlabs.io.mp4)
 
 Проследите путь от вопроса в микрофоне до первого звука ответа. Голос диктора синтезирован в ElevenLabs. Только для некоммерческого просмотра.
 

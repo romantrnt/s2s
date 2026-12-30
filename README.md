@@ -14,7 +14,7 @@ Compose speech recognition, optional chat, reply validation and speech synthesis
 
 <a name="your-first-speech-turn"></a>
 
-## Hear the shape of a turn
+## Run one local speech turn
 
 Use Linux, Git, **Python 3.11–3.13** and the **`espeak` executable**. On Debian or Ubuntu, install `espeak` and `python3-venv` first.
 

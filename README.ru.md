@@ -6,25 +6,19 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-285678)](pyproject.toml)
 [![Documentation](https://img.shields.io/badge/docs-configuration_lab-ad480f)](https://romantrnt.github.io/s2s/#configure)
 
-[English](README.md) · **Русский** · [简体中文](README.zh-CN.md)
+[English](README.md) | [**Русский**](README.ru.md) | [简体中文](README.zh-CN.md)
 
-**Соберите речевой конвейер на Python.** Расшифруйте WAV, озвучьте текст или подключите микрофон к языковой модели с потоковым ответом. Можно сменить голос, сохранив распознаватель, и включать преобразование голоса одной переменной окружения.
+Соберите распознавание речи, необязательный диалог, проверку ответа и синтез в Python. Начните с локального прохода WAV → WAV, затем заменяйте отдельные этапы, не пересобирая весь конвейер.
 
-[![Смотреть на русском — Первый сэмпл · elevenlabs.io](docs/film/first-sample-ru.jpg)](https://romantrnt.github.io/s2s/film/?lang=ru)
+[**Документация**](https://romantrnt.github.io/s2s/) · [Собрать конфигурацию](https://romantrnt.github.io/s2s/#configure) · [Полное руководство](reference/RUNTIME-GUIDE.ru.md)
 
-**[▶ Первый сэмпл · elevenlabs.io](https://romantrnt.github.io/s2s/film/?lang=ru)** · 3:50 · 1080p · [Скачать MP4 (66,5 МиБ)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_RU_v3-elevenlabs.io.mp4)
+<a name="your-first-speech-turn"></a>
 
-Проследите путь от вопроса в микрофоне до первого звука ответа. Голос диктора синтезирован в ElevenLabs. Только для некоммерческого просмотра.
+## Первый речевой проход
 
-[Документация](https://romantrnt.github.io/s2s/) · [Конфигуратор](https://romantrnt.github.io/s2s/#configure) · [Примеры](examples) · [Python API](https://romantrnt.github.io/s2s/#api) · [Замеры](https://romantrnt.github.io/s2s/#timing)
+Нужны Linux, Git, **Python 3.11–3.13** и **исполняемый `espeak`**. На Debian или Ubuntu сначала установите `espeak` и `python3-venv`.
 
-[Потоковый PCM, языковые профили и две модели расстановки ударений](docs/voice.md) работают вместе и по отдельности. Для русского языка используется [Accentik от TeraSpace](https://huggingface.co/TeraSpace/accentik).
-
-## Первый голосовой запрос
-
-Понадобится Linux с Git, Python 3.11–3.13 и командой `espeak`. В Debian или Ubuntu сначала установите пакеты `espeak` и `python3-venv`.
-
-```bash
+```sh
 git clone https://github.com/romantrnt/s2s.git
 cd s2s
 python3 -m venv .venv
@@ -33,27 +27,17 @@ python -m pip install '.[demo]'
 s2s demo -o reply.wav
 ```
 
-Демо синтезирует речь, распознаёт её через PocketSphinx и снова озвучивает полученный текст. Результат сохраняется в монофайл WAV с частотой 24 кГц. После установки всё работает локально, без микрофона и ключей API. Компактная английская модель иногда ошибается при распознавании синтетической речи.
-
-```bash
-s2s asr reply.wav                         # только распознавание
-s2s say "Welcome." -o welcome.wav         # сразу озвучить текст
+```sh
+s2s asr reply.wav
+s2s say "Welcome." -o welcome.wav
 s2s --metrics file welcome.wav -o out.wav
 ```
 
-## Как проходит запрос
+В исходной конфигурации демо eSpeak произносит «two three», PocketSphinx распознаёт речь, затем eSpeak озвучивает результат в `reply.wav`: моно PCM, **24 кГц**. Микрофон и ключ API не нужны; после установки проход работает офлайн. Компактный английский распознаватель может ошибаться на синтетических голосах: это демонстрация аудиотракта, а не бенчмарк точности.
 
-```python
-import asyncio
-from s2s_core import Runtime
+<a name="first-sample"></a>
 
-async def main():
-    with Runtime(observe=print) as speech:
-        audio = await speech.render("Welcome.", direct=True)
-        print(audio.rate, len(audio.samples))
-
-asyncio.run(main())
-```
+## До первого сэмпла ответа
 
 ```mermaid
 flowchart LR
@@ -68,50 +52,86 @@ flowchart LR
   VAD -. прерывание .-> Out
 ```
 
-Валидатор может проверять весь ответ до синтеза или каждый фрагмент по мере поступления. Подключите [свои правила](examples/policy.py) или [совместимый чат через API](examples/chat.toml). Уже прозвучавшую часть ответа отозвать нельзя.
+Распознавание, диалог и синтез выбираются отдельно. Готовый текст минует распознавание; `direct=True` также пропускает диалог. Один `Runtime` владеет одной полосой вывода и переиспользует движки между репликами. Потоковый вывод использует ограниченные очереди и отмену: не обязательно ждать окончания всей генерации, чтобы начать звук.
 
-## Выбор голоса
+Проверка может охватывать целый ответ или отдельные фрагменты. Уже прозвучавший звук отозвать нельзя. [Пример проверки](examples/policy.py) · [потоковая петля без устройств](examples/loopback.py) · [отмена и буферизация](docs/acceptance.md).
 
-Установите дополнительные зависимости и подготовьте [локальные файлы моделей](https://romantrnt.github.io/s2s/#engines). В примере используется испанский голос Piper. Для последней команды нужна настроенная среда RVC.
+<a name="compose-a-turn"></a>
 
-```bash
-python -m pip install '.[piper]'
-s2s -c examples/piper.toml say "Buen día." -o base.wav
-S2S_RVC=1 s2s -c examples/piper.toml say "Buen día." -o converted.wav
+## Тот же Runtime в Python
+
+```python
+import asyncio
+from s2s_core import Runtime
+
+async def main():
+    with Runtime() as speech:
+        audio = await speech.render("Welcome.", direct=True)
+        print(audio.rate, len(audio.samples))
+
+asyncio.run(main())
 ```
 
-| Компонент | Зависимости | Настройки | Что проверено |
-|---|---|---|---|
-| PocketSphinx и eSpeak | `demo` | По умолчанию | Полный путь от речи до речи на CPU |
-| Faster Whisper | `whisper` | [Испанский](examples/piper.toml) · [Русский](examples/neural.toml) | Распознавание русской речи на CPU многоязычной моделью tiny |
-| Совместимые API распознавания, чата и проверки | Базовая установка | [API](examples/api.toml) · [Проверка](examples/chat.toml) | Имитация HTTP-ответов |
-| Piper | `piper` | [Базовый](examples/piper.toml) · [RVC](examples/piper-rvc.toml) | Синтез русской речи на CPU голосом Denis medium |
-| VoxCPM2 | `vox` | [Базовый](examples/vox.toml) · [RVC](examples/vox-rvc.toml) | Тест интерфейса адаптера |
-| Shtorm-VoxCPM2-RU | `vox,ru` | [Базовый](examples/shtorm.toml) · [RVC](examples/shtorm-rvc.toml) | Тест интерфейса адаптера |
-| RVC v2 | [Отдельный интерпретатор](https://romantrnt.github.io/s2s/#conversion) | `S2S_RVC=1` | Экспериментальный режим. Проверены маршрутизация и возврат к исходному голосу |
-| PortAudio с порогом энергии или Silero VAD | `live`, дополнительно `vad` | [Запись](examples/live.toml) | Выбор детектора и определение конца реплики на синтетических данных |
+Пример озвучивает готовый текст исходным движком и возвращает аудио, без распознавания и диалога. `python -m examples.loopback` показывает путь синтетический PCM → инкрементальное распознавание → вывод, не открывая устройство захвата. [Python API](https://romantrnt.github.io/s2s/#api).
 
-Команда `s2s devices` покажет устройства. Для одной реплики выполните `s2s -c examples/live.toml listen`, для диалога замените `listen` на `mic`. Используйте гарнитуру, запрашивайте согласие на запись и проверяйте адреса внешних API. Работа с физическими устройствами, производительность GPU, качество преобразования голоса и другие сочетания нейросетей пока не проверены.
+<a name="choose-a-voice"></a>
 
-## Пример с нейросетями
+## Меняйте конкретный этап
 
-В [примере для CPU](https://romantrnt.github.io/s2s/#neural) Piper Denis озвучивает русский текст, Faster Whisper tiny распознаёт фразу, а Piper произносит результат. [Отдельная проверка](examples/neural.py) охватывает поступление текста частями, отмену ответа и следующий запрос. Сначала подготовьте обе модели локально.
+[Конфигуратор](https://romantrnt.github.io/s2s/#configure) создаёт `local.toml` и соответствующие команды. Он не запускает модели в браузере. Сохраните файл в клоне, проверьте через `s2s -c local.toml check`, затем подготовьте нужные локальные модели.
 
-```bash
-python -m pip install '.[piper,whisper]'
-python examples/neural.py
-```
+| Что попробовать | Откуда начать | Какие проверки уже есть |
+|---|---|---|
+| Небольшой речевой проход офлайн | [Исходные PocketSphinx + eSpeak](https://romantrnt.github.io/s2s/#install) | Реальный проход на CPU, без отдельной загрузки модели. |
+| Нейросетевые распознавание и синтез | [Whisper tiny + Piper Denis](examples/neural.toml) · [подготовка](https://romantrnt.github.io/s2s/#neural) | CPU-инференс на синтетической русской речи; tiny ASR ошибался в словах. |
+| HTTP-диалог, ASR или проверка | [API](examples/api.toml) · [проверка ответа](examples/chat.toml) | HTTP-моки и тесты контрактов. |
+| VoxCPM2, Shtorm или RVC | [Руководство по движкам](reference/RUNTIME-GUIDE.ru.md#выбор-голоса) | Контракты адаптеров; маршрутизация, fallback RVC и транспорт worker проверены на синтетических фикстурах. |
 
-Так проверяется прохождение аудио. Модель tiny допускала ошибки на синтетической речи.
+Наличие адаптера не означает проверки всех сочетаний моделей, преобразованных голосов, микрофонов или GPU. [Нужные файлы и условия](https://romantrnt.github.io/s2s/#engines) · [права и зависимости](NOTICE.md).
 
-Для русских ударений [сравните пять режимов на CPU](docs/voice.md#measurements) или после установки моделей выполните `python -m examples.stress_quality examples/stress.toml --test`. При совместной работе двух моделей по умолчанию выбран Balanced. В режиме Conservative требуется полное согласие.
+<a name="measure-and-extend"></a>
 
-## Замеры и расширение
+## Измеряйте свой фактический маршрут
 
-[Оставляйте модели в памяти и настраивайте воспроизведение](docs/workers.md). Доступны [отдельный процесс Piper](examples/resident.toml), постоянно работающий процесс преобразования голоса, настройка буфера обратного вызова и склонение русских существительных. Piper проверен на CPU с голосом Denis. Передача данных в RVC проверена на синтетическом примере.
+В одном зафиксированном запуске Linux CPU получены **406 мс на холодном старте** и **166 мс медианы после прогрева** от готового входного PCM до первого выходного PCM. Захват, диалог и преобразование голоса в эти числа не входят; это не полная задержка разговора.
 
-В [руководстве по проверке и настройке](docs/acceptance.md) описаны пороги прерывания, ограничения по числу слов, изменение частоты дискретизации и размеры очередей. Выполните `python -m examples.processing_bench` для теста с синтетическими сигналами или `s2s inspect output.wav` для анализа файла.
+`python examples/benchmark.py` повторяет синтетическую методику. Для своей конфигурации отдельно смотрите `--metrics`, прогрев, бюджеты очередей и устройство воспроизведения.
 
-Команда `python examples/benchmark.py` выполняет один холодный и пять прогретых запусков на синтетической речи. В одном тесте на CPU под Linux от поступления входного PCM до первого выходного сэмпла прошло **406 мс при холодном запуске и 166 мс по медиане после прогрева**. Время работы устройств, чата и преобразования голоса исключено. [Методика и ограничения](https://romantrnt.github.io/s2s/#timing).
+- [Прогретые процессы](docs/workers.md): отдельный Piper, необязательное resident-преобразование и буферы вывода.
+- [Русское произношение](docs/voice.md): языковые профили и парные режимы ударений с измеренными CPU-примерами.
+- [Проверки Runtime](docs/acceptance.md): прерывание, ресэмплинг, лимиты и очереди.
+- [Полное руководство](reference/RUNTIME-GUIDE.ru.md): все прежние команды, таблица адаптеров и способы расширения.
 
-Команда `s2s schema` выводит JSON Schema, а `s2s -c local.toml check` проверяет настройки. См. [правила участия](CONTRIBUTING.md) и [условия использования кода и моделей](NOTICE.md). В поставку кода не входят веса моделей и голосовые записи.
+<a name="walkthrough"></a>
+
+## Посмотрите разбор
+
+[![First Sample](docs/film/first-sample-ru.jpg)](https://romantrnt.github.io/s2s/film/?lang=ru)
+
+«Первый сэмпл» · 3:50 · синтетические голоса. Путь вопроса от речи до первого сэмпла ответа. Только некоммерческий просмотр.
+
+[First Sample](https://romantrnt.github.io/s2s/film/?lang=ru) · [MP4](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_RU_v3-elevenlabs.io.mp4)
+
+[Участие в разработке](CONTRIBUTING.md) · [Условия моделей и зависимостей](NOTICE.md)
+
+Публичность репозитория не предоставляет открытую лицензию на перераспространение. В дереве исходников нет весов моделей или голосовых записей.
+
+<details>
+<summary>Полное оглавление руководства</summary>
+
+<a name="первый-голосовой-запрос"></a>
+[Первый голосовой запрос](reference/RUNTIME-GUIDE.ru.md#первый-голосовой-запрос)
+
+<a name="как-проходит-запрос"></a>
+[Как проходит запрос](reference/RUNTIME-GUIDE.ru.md#как-проходит-запрос)
+
+<a name="выбор-голоса"></a>
+[Выбор голоса](reference/RUNTIME-GUIDE.ru.md#выбор-голоса)
+
+<a name="пример-с-нейросетями"></a>
+[Пример с нейросетями](reference/RUNTIME-GUIDE.ru.md#пример-с-нейросетями)
+
+<a name="замеры-и-расширение"></a>
+[Замеры и расширение](reference/RUNTIME-GUIDE.ru.md#замеры-и-расширение)
+
+</details>

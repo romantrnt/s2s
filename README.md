@@ -6,25 +6,19 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-285678)](pyproject.toml)
 [![Documentation](https://img.shields.io/badge/docs-configuration_lab-ad480f)](https://romantrnt.github.io/s2s/#configure)
 
-**English** · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
+[**English**](README.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md)
 
-**Build a speech-to-speech pipeline in Python.** Transcribe a WAV, speak typed text, or connect microphone input to a streaming chat model. Keep the recognizer, replace the voice, and switch conversion on or off with one environment variable.
+Compose speech recognition, optional chat, reply validation and speech synthesis in Python. Start with a local WAV-to-WAV turn, then replace one stage without rebuilding the whole pipeline.
 
-[![Watch in English — First Sample](docs/film/first-sample-en.jpg)](https://romantrnt.github.io/s2s/film/?lang=en)
+[**Documentation**](https://romantrnt.github.io/s2s/) · [Build a config](https://romantrnt.github.io/s2s/#configure) · [Complete runtime guide](reference/RUNTIME-GUIDE.md)
 
-**[▶ First Sample](https://romantrnt.github.io/s2s/film/?lang=en)** · 3:50 · 1080p · [Download MP4 (65.7 MiB)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_EN_v3.mp4)
+<a name="your-first-speech-turn"></a>
 
-Follow a spoken question from the microphone to the first sample of the reply. Synthetic voices. For noncommercial viewing only.
+## Hear the shape of a turn
 
-[Documentation](https://romantrnt.github.io/s2s/) · [Build a config](https://romantrnt.github.io/s2s/#configure) · [Examples](examples) · [Python API](https://romantrnt.github.io/s2s/#api) · [Benchmarks](https://romantrnt.github.io/s2s/#timing)
+Use Linux, Git, **Python 3.11–3.13** and the **`espeak` executable**. On Debian or Ubuntu, install `espeak` and `python3-venv` first.
 
-Use [streaming PCM, language profiles and paired stress models](docs/voice.md) independently or in one runtime. Russian word stress based on [Accentik by TeraSpace](https://huggingface.co/TeraSpace/accentik).
-
-## Your first speech turn
-
-Use Linux with Git, Python 3.11–3.13 and the `espeak` command. On Debian or Ubuntu, install `espeak` and `python3-venv` first.
-
-```bash
+```sh
 git clone https://github.com/romantrnt/s2s.git
 cd s2s
 python3 -m venv .venv
@@ -33,27 +27,17 @@ python -m pip install '.[demo]'
 s2s demo -o reply.wav
 ```
 
-The demo generates synthetic speech, decodes it with PocketSphinx and speaks the recognized words into a 24 kHz mono WAV. It runs offline after installation. No microphone or API key is needed. The compact English decoder can mishear synthetic voices.
-
-```bash
-s2s asr reply.wav                         # transcription only
-s2s say "Welcome." -o welcome.wav         # bypass ASR and chat
+```sh
+s2s asr reply.wav
+s2s say "Welcome." -o welcome.wav
 s2s --metrics file welcome.wav -o out.wav
 ```
 
-## Compose a turn
+With the default demo configuration, eSpeak says “two three”, PocketSphinx transcribes it, then eSpeak speaks the transcript into `reply.wav`: mono PCM at **24 kHz**. It needs no microphone or API key and runs offline after installation. The compact English recognizer can mishear synthetic voices; this is an audio-path demonstration, not an accuracy benchmark.
 
-```python
-import asyncio
-from s2s_core import Runtime
+<a name="first-sample"></a>
 
-async def main():
-    with Runtime(observe=print) as speech:
-        audio = await speech.render("Welcome.", direct=True)
-        print(audio.rate, len(audio.samples))
-
-asyncio.run(main())
-```
+## Follow the first sample
 
 ```mermaid
 flowchart LR
@@ -68,50 +52,74 @@ flowchart LR
   VAD -. interruption .-> Out
 ```
 
-A validator can approve the entire reply before synthesis or each chunk as it arrives. [Try a custom policy](examples/policy.py) or a [compatible chat endpoint](examples/chat.toml). Audio cannot be recalled after playback.
+Recognition, chat and synthesis are separate choices. Typed text can bypass recognition; `direct=True` also bypasses chat. A `Runtime` owns one output lane and can reuse engines between turns. Streaming output uses bounded queues and cancellation; it is not a single request that must finish before sound can begin.
 
-## Choose a voice
+Validation can check a whole reply or individual chunks. Audio already played cannot be recalled. [Policy example](examples/policy.py) · [streaming loopback without devices](examples/loopback.py) · [cancellation and buffering](docs/acceptance.md).
 
-Install the extra, then supply the [required local assets](https://romantrnt.github.io/s2s/#engines). The following commands assume the Spanish Piper voice and a configured RVC environment for the second command.
+<a name="compose-a-turn"></a>
 
-```bash
-python -m pip install '.[piper]'
-s2s -c examples/piper.toml say "Buen día." -o base.wav
-S2S_RVC=1 s2s -c examples/piper.toml say "Buen día." -o converted.wav
+## Use the same runtime from Python
+
+```python
+import asyncio
+from s2s_core import Runtime
+
+async def main():
+    with Runtime() as speech:
+        audio = await speech.render("Welcome.", direct=True)
+        print(audio.rate, len(audio.samples))
+
+asyncio.run(main())
 ```
 
-| Route | Install extra | Preset | Evidence |
-|---|---|---|---|
-| PocketSphinx and eSpeak | `demo` | Defaults | Real CPU speech round trip |
-| Faster Whisper | `whisper` | [Spanish](examples/piper.toml) · [Russian](examples/neural.toml) | CPU inference with multilingual tiny, Russian input |
-| Compatible ASR, chat and judge | Base | [API](examples/api.toml) · [Judge](examples/chat.toml) | HTTP mock |
-| Piper | `piper` | [Base](examples/piper.toml) · [RVC](examples/piper-rvc.toml) | CPU inference with Denis medium, Russian output |
-| VoxCPM2 | `vox` | [Base](examples/vox.toml) · [RVC](examples/vox-rvc.toml) | Adapter contract test |
-| Shtorm-VoxCPM2-RU | `vox,ru` | [Base](examples/shtorm.toml) · [RVC](examples/shtorm-rvc.toml) | Adapter contract test |
-| RVC v2 | [Separate interpreter](https://romantrnt.github.io/s2s/#conversion) | `S2S_RVC=1` | Experimental, routing and fallback tested |
-| PortAudio with energy or Silero VAD | `live`, optional `vad` | [Capture](examples/live.toml) | Synthetic endpoint and selection tests |
+This speaks typed text with the installed defaults and returns audio, without ASR or chat. Use `python -m examples.loopback` for synthetic PCM → incremental recognition → output, without opening capture devices. [Python API](https://romantrnt.github.io/s2s/#api).
 
-For microphone input use `s2s devices`, then `s2s -c examples/live.toml listen` for one transcript or `mic` for ongoing turns. Use a headset, capture only with consent and review any configured API destinations. Live hardware, GPU throughput, converted voices and other neural model combinations remain unverified.
+<a name="choose-a-voice"></a>
 
-## Try a neural speech turn
+## Change a stage deliberately
 
-The [CPU walkthrough](https://romantrnt.github.io/s2s/#neural) uses Piper Denis to generate Russian speech, Faster Whisper tiny to transcribe it and Piper to speak the result. The [opt-in check](examples/neural.py) also exercises incremental text, cancellation and the next turn. Supply the two local models first.
+The [configuration lab](https://romantrnt.github.io/s2s/#configure) produces `local.toml` and matching shell commands. It does not run inference in your browser. Save the file in your checkout, validate it with `s2s -c local.toml check`, then supply the required local model assets.
 
-```bash
-python -m pip install '.[piper,whisper]'
-python examples/neural.py
-```
+| What to try | Starting point | Existing evidence |
+|---|---|---|
+| Small offline speech turn | [PocketSphinx + eSpeak defaults](https://romantrnt.github.io/s2s/#install) | Real CPU round trip; no external model download. |
+| Neural recognition and synthesis | [Whisper tiny + Piper Denis](examples/neural.toml) · [setup](https://romantrnt.github.io/s2s/#neural) | CPU inference with Russian synthetic input/output; tiny ASR made word errors. |
+| HTTP chat, ASR or validation | [API](examples/api.toml) · [chat policy](examples/chat.toml) | Mock HTTP and contract tests. |
+| VoxCPM2, Shtorm or RVC | [Engine guide](reference/RUNTIME-GUIDE.md#choose-a-voice) | Adapter contracts; RVC routing/fallback and worker transport use synthetic fixtures. |
 
-This checks the audio path. The tiny recognizer made word errors on the synthetic input.
+Optional adapters are not a claim that every neural combination, converted voice, microphone or GPU route has been validated. [Required assets and terms](https://romantrnt.github.io/s2s/#engines) · [ownership notice](NOTICE.md).
 
-For Russian stress, [compare all five CPU modes](docs/voice.md#measurements) or run `python -m examples.stress_quality examples/stress.toml --test` after setting up the local models. Paired mode defaults to Balanced. Choose Conservative for strict agreement.
+<a name="measure-and-extend"></a>
 
-## Measure and extend
+## Measure the path you actually run
 
-[Keep models warm and tune playback](docs/workers.md) with an [isolated Piper process](examples/resident.toml), optional resident conversion, callback buffer controls and Russian noun inflection. Piper was tested with Denis on CPU. RVC transport uses a synthetic test fixture.
+One recorded Linux CPU run measured **406 ms cold** and **166 ms warm median** from available input PCM to first output PCM. That excludes capture hardware, chat and voice conversion; it is not end-to-end conversational latency.
 
-[Runtime checks and tuning](docs/acceptance.md) cover interruption thresholds, word limits, resampling and queue budgets. Try `python -m examples.processing_bench` with synthetic signals or `s2s inspect output.wav` for signal statistics.
+Run `python examples/benchmark.py` for the synthetic method. For a real configuration, inspect `--metrics`, model warm-up, queue budgets and the playback device separately.
 
-Run `python examples/benchmark.py` for one cold and five warm synthetic turns. One Linux CPU run measured **406 ms cold and 166 ms warm median** from available input PCM to first output PCM, excluding hardware, chat and conversion. [Method and caveats](https://romantrnt.github.io/s2s/#timing).
+- [Keep workers warm](docs/workers.md): isolated Piper, optional resident conversion and playback buffers.
+- [Russian pronunciation](docs/voice.md): language profiles and paired stress modes, with measured CPU examples.
+- [Runtime acceptance](docs/acceptance.md): interruption, resampling, limits and queue behaviour.
+- [Full runtime guide](reference/RUNTIME-GUIDE.md): every original command, adapter table and extension path.
 
-Use `s2s schema` for JSON Schema and `s2s -c local.toml check` to validate settings. See [Contributing](CONTRIBUTING.md) and [ownership and model terms](NOTICE.md). No model weights or voice recordings are included.
+<a name="walkthrough"></a>
+
+## Watch the walkthrough
+
+[![First Sample](docs/film/first-sample-en.jpg)](https://romantrnt.github.io/s2s/film/?lang=en)
+
+First Sample · 3:50 · synthetic voices. Follow a spoken question to the first reply sample. Noncommercial viewing only.
+
+[First Sample](https://romantrnt.github.io/s2s/film/?lang=en) · [MP4](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_EN_v3.mp4)
+
+[Contributing](CONTRIBUTING.md) · [Model and dependency terms](NOTICE.md)
+
+Public visibility does not grant an open-source redistribution license. No model weights or voice recordings are included in the source tree.
+
+<details>
+<summary>Complete reference index</summary>
+
+<a name="try-a-neural-speech-turn"></a>
+[Try a neural speech turn](reference/RUNTIME-GUIDE.md#try-a-neural-speech-turn)
+
+</details>

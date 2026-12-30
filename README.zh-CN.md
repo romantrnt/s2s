@@ -6,25 +6,19 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-285678)](pyproject.toml)
 [![Documentation](https://img.shields.io/badge/docs-configuration_lab-ad480f)](https://romantrnt.github.io/s2s/#configure)
 
-[English](README.md) · [Русский](README.ru.md) · **简体中文**
+[English](README.md) | [Русский](README.ru.md) | [**简体中文**](README.zh-CN.md)
 
-**用 Python 搭建语音到语音的处理流程。** 可以转写 WAV 文件，把输入的文字读出来，也可以将麦克风接入流式对话模型。更换音色时可以保留原来的识别器，用一个环境变量就能开启或关闭声音转换。
+在 Python 中组合语音识别、可选对话、回复验证与语音合成。先完成一次本地 WAV → WAV 处理，再逐个替换阶段，无需重建整个流水线。
 
-[![观看普通话版影片 — 第一个采样点](docs/film/first-sample-zh.jpg)](https://romantrnt.github.io/s2s/film/?lang=zh)
+[**文档**](https://romantrnt.github.io/s2s/) · [生成配置](https://romantrnt.github.io/s2s/#configure) · [完整运行时指南](reference/RUNTIME-GUIDE.zh-CN.md)
 
-**[▶ 第一个采样点](https://romantrnt.github.io/s2s/film/?lang=zh)** · 3:50 · 1080p · [下载 MP4 (56.6 MiB)](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_ZH_v3.mp4)
+<a name="your-first-speech-turn"></a>
 
-从麦克风收到问题，到扬声器播放回答的第一个采样点。普通话合成配音。仅限非商业观看。
+## 完成第一次语音处理
 
-[文档](https://romantrnt.github.io/s2s/) · [生成配置](https://romantrnt.github.io/s2s/#configure) · [示例](examples) · [Python API](https://romantrnt.github.io/s2s/#api) · [性能测试](https://romantrnt.github.io/s2s/#timing)
+需要 Linux、Git、**Python 3.11–3.13** 与 **`espeak` 可执行程序**。在 Debian 或 Ubuntu 上先安装 `espeak` 和 `python3-venv`。
 
-[流式 PCM、语言配置和双模型重音标注](docs/voice.md)可以独立使用，也可以在同一个运行环境中组合使用。俄语单词重音标注使用了 [TeraSpace 的 Accentik](https://huggingface.co/TeraSpace/accentik)。
-
-## 第一次语音交互
-
-请使用 Linux，并准备好 Git、Python 3.11–3.13 和 `espeak` 命令。在 Debian 或 Ubuntu 上，请先安装 `espeak` 和 `python3-venv`。
-
-```bash
+```sh
 git clone https://github.com/romantrnt/s2s.git
 cd s2s
 python3 -m venv .venv
@@ -33,27 +27,17 @@ python -m pip install '.[demo]'
 s2s demo -o reply.wav
 ```
 
-示例先合成语音，再用 PocketSphinx 识别，最后把识别结果读出来，保存为 24 kHz 单声道 WAV 文件。安装后可以离线运行，无需麦克风或 API 密钥。小型英文识别模型有时会听错合成语音中的词。
-
-```bash
-s2s asr reply.wav                         # 仅转写
-s2s say "Welcome." -o welcome.wav         # 跳过识别和对话，直接合成语音
+```sh
+s2s asr reply.wav
+s2s say "Welcome." -o welcome.wav
 s2s --metrics file welcome.wav -o out.wav
 ```
 
-## 一轮对话的处理流程
+默认演示配置中，eSpeak 说出“two three”，PocketSphinx 转录，再由 eSpeak 将转录结果写入 `reply.wav`：**24 kHz** 单声道 PCM。无需麦克风或 API 密钥，安装完成后可离线运行。小型英语识别器可能听错合成语音；这是音频路径演示，不是识别准确率基准。
 
-```python
-import asyncio
-from s2s_core import Runtime
+<a name="first-sample"></a>
 
-async def main():
-    with Runtime(observe=print) as speech:
-        audio = await speech.render("Welcome.", direct=True)
-        print(audio.rate, len(audio.samples))
-
-asyncio.run(main())
-```
+## 追踪回复的第一个采样点
 
 ```mermaid
 flowchart LR
@@ -68,50 +52,86 @@ flowchart LR
   VAD -. 打断 .-> Out
 ```
 
-校验器既可以在合成前检查完整回答，也可以在文本块到达时逐块检查。试用[自定义规则](examples/policy.py)或[兼容的对话接口](examples/chat.toml)。已经播放的语音无法撤回。
+识别、对话与合成独立配置。输入文本可跳过识别；`direct=True` 还跳过对话。一个 `Runtime` 管理一条输出通道，并可跨轮次复用引擎。流式输出采用有界队列与取消机制，不必等所有生成结束才开始输出声音。
 
-## 选择声音
+验证可针对整段回复或每个分块；已经播放的音频无法收回。[策略示例](examples/policy.py) · [无设备流式回环](examples/loopback.py) · [取消与缓冲](docs/acceptance.md)。
 
-请先安装可选依赖并准备[所需的本地模型文件](https://romantrnt.github.io/s2s/#engines)。以下示例使用 Piper 的西班牙语音色，最后一条命令还需要配置好 RVC 环境。
+<a name="compose-a-turn"></a>
 
-```bash
-python -m pip install '.[piper]'
-s2s -c examples/piper.toml say "Buen día." -o base.wav
-S2S_RVC=1 s2s -c examples/piper.toml say "Buen día." -o converted.wav
+## 从 Python 使用同一运行时
+
+```python
+import asyncio
+from s2s_core import Runtime
+
+async def main():
+    with Runtime() as speech:
+        audio = await speech.render("Welcome.", direct=True)
+        print(audio.rate, len(audio.samples))
+
+asyncio.run(main())
 ```
 
-| 组件 | 可选依赖 | 配置示例 | 已验证的内容 |
-|---|---|---|---|
-| PocketSphinx 和 eSpeak | `demo` | 默认配置 | 在 CPU 上完成从语音输入到语音输出的整轮处理 |
-| Faster Whisper | `whisper` | [西班牙语](examples/piper.toml) · [俄语](examples/neural.toml) | 在 CPU 上用多语种 tiny 模型识别俄语输入 |
-| 兼容的识别、对话及评判接口 | 基础安装 | [API](examples/api.toml) · [评判](examples/chat.toml) | 模拟 HTTP 响应 |
-| Piper | `piper` | [基础配置](examples/piper.toml) · [RVC](examples/piper-rvc.toml) | 在 CPU 上使用 Denis medium 合成俄语 |
-| VoxCPM2 | `vox` | [基础配置](examples/vox.toml) · [RVC](examples/vox-rvc.toml) | 适配器接口契约测试 |
-| Shtorm-VoxCPM2-RU | `vox,ru` | [基础配置](examples/shtorm.toml) · [RVC](examples/shtorm-rvc.toml) | 适配器接口契约测试 |
-| RVC v2 | [独立解释器](https://romantrnt.github.io/s2s/#conversion) | `S2S_RVC=1` | 实验功能，已测试路由和失败回退 |
-| PortAudio 搭配能量阈值或 Silero VAD | `live`，可选 `vad` | [录音](examples/live.toml) | 用合成信号测试端点检测和检测器选择 |
+下面使用已安装的默认引擎朗读输入文本并返回音频，不经过 ASR 或对话。`python -m examples.loopback` 展示合成 PCM → 增量识别 → 输出，不打开捕获设备。[Python API](https://romantrnt.github.io/s2s/#api)。
 
-要使用麦克风，先运行 `s2s devices` 查看设备。运行 `s2s -c examples/live.toml listen` 可以转写一句话，把 `listen` 换成 `mic` 即可连续对话。请使用耳机麦克风，录音前征得同意，并核对配置中的 API 地址。实际硬件、GPU 吞吐量、转换后的音质及其他神经网络模型组合仍有待验证。
+<a name="choose-a-voice"></a>
 
-## 用神经网络完成一轮语音交互
+## 明确替换一个阶段
 
-[CPU 操作指南](https://romantrnt.github.io/s2s/#neural)先用 Piper Denis 合成俄语，再用 Faster Whisper tiny 转写，最后由 Piper 朗读结果。[可选测试](examples/neural.py)还会检查增量文本输入、取消和下一轮对话。请先在本地准备好两个模型。
+[配置实验室](https://romantrnt.github.io/s2s/#configure)生成 `local.toml` 与对应命令，不在浏览器里执行推理。将文件保存在克隆目录，运行 `s2s -c local.toml check` 验证，再准备所需的本地模型文件。
 
-```bash
-python -m pip install '.[piper,whisper]'
-python examples/neural.py
-```
+| 想尝试的路径 | 入口 | 已有证据 |
+|---|---|---|
+| 小型离线语音处理 | [默认 PocketSphinx + eSpeak](https://romantrnt.github.io/s2s/#install) | 真实 CPU 往返，无需另行下载模型。 |
+| 神经语音识别与合成 | [Whisper tiny + Piper Denis](examples/neural.toml) · [准备说明](https://romantrnt.github.io/s2s/#neural) | 俄语合成输入与输出的 CPU 推理；tiny ASR 出现词语错误。 |
+| HTTP 对话、识别或验证 | [API](examples/api.toml) · [回复策略](examples/chat.toml) | HTTP 模拟与契约测试。 |
+| VoxCPM2、Shtorm 或 RVC | [引擎指南](reference/RUNTIME-GUIDE.zh-CN.md#选择声音) | 适配器契约；RVC 路由、回退及工作进程传输使用合成测试夹具。 |
 
-这项测试验证了音频处理流程。tiny 模型识别合成语音时出现了个别词语错误。
+提供适配器不等于验证了每种模型组合、转换声音、麦克风或 GPU 路径。[所需文件与条款](https://romantrnt.github.io/s2s/#engines) · [权利与依赖说明](NOTICE.md)。
 
-如需标注俄语重音，可以[比较五种 CPU 模式](docs/voice.md#measurements)，也可以在配置本地模型后运行 `python -m examples.stress_quality examples/stress.toml --test`。双模型默认使用 Balanced 模式。若要求两个模型的判断完全一致，请选择 Conservative。
+<a name="measure-and-extend"></a>
 
-## 测量与扩展
+## 测量实际运行的路径
 
-[让模型常驻内存并调整播放参数](docs/workers.md)。可使用[独立的 Piper 进程](examples/resident.toml)、可选的常驻声音转换进程、回调缓冲区设置和俄语名词变格功能。Piper 使用 Denis 在 CPU 上完成测试。RVC 的数据传输测试使用了合成数据。
+一次记录的 Linux CPU 测试，从可用的输入 PCM 到第一个输出 PCM，测得**冷启动 406 毫秒**、**预热后中位数 166 毫秒**。这些数字不含捕获硬件、对话或声音转换，并非端到端对话延迟。
 
-[运行检查与调优指南](docs/acceptance.md)涵盖打断阈值、词数限制、重采样和队列容量。运行 `python -m examples.processing_bench` 可测试合成信号，运行 `s2s inspect output.wav` 可查看音频统计信息。
+`python examples/benchmark.py` 可重复该合成方法。对自己的配置，应分别检查 `--metrics`、模型预热、队列预算与播放设备。
 
-运行 `python examples/benchmark.py`，用合成语音进行一次冷启动和五次预热后的测试。在一次 Linux CPU 测试中，从输入 PCM 就绪到输出第一个 PCM 采样点，**冷启动耗时 406 毫秒，预热后中位数为 166 毫秒**。该测量不含硬件、对话和声音转换耗时。[测量方法及局限](https://romantrnt.github.io/s2s/#timing)。
+- [保持工作进程预热](docs/workers.md)：隔离的 Piper、可选常驻转换与播放缓冲。
+- [俄语发音](docs/voice.md)：语言配置与配对重音模式，附 CPU 测量示例。
+- [运行时验收](docs/acceptance.md)：打断、重采样、限制与队列行为。
+- [完整运行时指南](reference/RUNTIME-GUIDE.zh-CN.md)：保留原有全部命令、适配器表与扩展路径。
 
-使用 `s2s schema` 输出 JSON Schema，使用 `s2s -c local.toml check` 验证配置。请参阅[贡献指南](CONTRIBUTING.md)和[权属及模型使用条款](NOTICE.md)。代码中未附带模型权重或语音录音。
+<a name="walkthrough"></a>
+
+## 观看流程讲解
+
+[![First Sample](docs/film/first-sample-zh.jpg)](https://romantrnt.github.io/s2s/film/?lang=zh)
+
+《第一个采样点》· 3:50 · 合成声音。从语音问题追踪到回复的首个采样点。仅供非商业观看。
+
+[First Sample](https://romantrnt.github.io/s2s/film/?lang=zh) · [MP4](https://github.com/romantrnt/s2s/releases/download/first-sample-v3/S2S_ZH_v3.mp4)
+
+[贡献指南](CONTRIBUTING.md) · [模型与依赖条款](NOTICE.md)
+
+公开可见不代表授予开源再分发许可。源码树不含模型权重或声音录音。
+
+<details>
+<summary>完整参考目录</summary>
+
+<a name="第一次语音交互"></a>
+[第一次语音交互](reference/RUNTIME-GUIDE.zh-CN.md#第一次语音交互)
+
+<a name="一轮对话的处理流程"></a>
+[一轮对话的处理流程](reference/RUNTIME-GUIDE.zh-CN.md#一轮对话的处理流程)
+
+<a name="选择声音"></a>
+[选择声音](reference/RUNTIME-GUIDE.zh-CN.md#选择声音)
+
+<a name="用神经网络完成一轮语音交互"></a>
+[用神经网络完成一轮语音交互](reference/RUNTIME-GUIDE.zh-CN.md#用神经网络完成一轮语音交互)
+
+<a name="测量与扩展"></a>
+[测量与扩展](reference/RUNTIME-GUIDE.zh-CN.md#测量与扩展)
+
+</details>
